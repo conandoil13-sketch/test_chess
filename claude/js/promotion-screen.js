@@ -1,10 +1,11 @@
 // 승급소 화면: 로켓 컷씬 → 도착 → 비숍과 계급 고르기 → 확인 → 귀환.
 // 흐름 판단은 promotion.js 가 하고, 여기서는 버튼·글자·키보드만 다룬다.
-// 로켓 비행 컷씬은 rocket-flight.js 가 그린다. 변화 컷씬과 승급소 풍경(폰 수조 예정)은 아직 자리만 있다.
+// 로켓 비행 컷씬은 rocket-flight.js, 승급소 풍경(성당 + 빈 수조 + 비숍)은 promo-hall.js 가 그린다. 변신 컷씬은 promo-transform.js 가 승급소 수조 위에서 그린다.
 import { RANK_KO, RANK_EN, RULE_TEXT } from './rules.js';
 import { createPromotion, CHOICES, LOCKED, STEP, BISHOP, sceneList } from './promotion.js';
 import { createRocketFlight } from './rocket-flight.js';
 import { W as FW, H as FH } from './boarding.js';
+import { createPromoHall } from './promo-hall.js';
 
 export function createPromotionScreen({ sfx }) {
   const root = document.querySelector('#promotion');
@@ -16,6 +17,8 @@ export function createPromotionScreen({ sfx }) {
   $('.pr-cut').prepend(flightCv);
   const flightZoom = () => Math.max(1, Math.ceil(Math.max(innerWidth / FW, innerHeight / FH)));
   let flight = null;
+  const hall = createPromoHall($('.pr-tower'));
+  const GLYPH = { queen: '♛', rook: '♜', bishop: '♝', knight: '♞', king: '♚' };
 
   let flow = null, resolve = null, timers = [], typing = null, from = 'pawn';
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
@@ -38,7 +41,7 @@ export function createPromotionScreen({ sfx }) {
   list.innerHTML = [...CHOICES, ...Object.keys(LOCKED)].map((r, i) => {
     const locked = !!LOCKED[r];
     return `<button type="button" class="pr-choice${locked ? ' locked' : ''}" data-rank="${r}"${locked ? ' aria-disabled="true"' : ''}>
-      ${locked ? '<i>잠김</i>' : `<kbd>${i + 1}</kbd>`}<b>${RANK_KO[r]}</b><small>${RANK_EN[r]}</small><span>${RULE_TEXT[r]}</span></button>`;
+      ${locked ? '<i>잠김</i>' : `<kbd>${i + 1}</kbd>`}<em class="g" aria-hidden="true">${GLYPH[r]}</em><b>${RANK_KO[r]}<small>${RANK_EN[r]}</small></b><span>${RULE_TEXT[r]}</span></button>`;
   }).join('');
 
   function say(text, then) {
@@ -65,6 +68,9 @@ export function createPromotionScreen({ sfx }) {
       flight ??= createRocketFlight(flightCv, { theme: 'white', zoom: flightZoom, isActive: () => !root.hidden });
       flight.play(s.sceneInfo.id);
     } else flight?.stop();
+    if (s.step === STEP.CUTSCENE) { hall.stop(); hall.resetTransform(); } else hall.start();
+    if (s.step === STEP.TRANSFORM) hall.transform(s.sceneInfo.id, s.choice);
+    else if (s.step === STEP.PROMOTED) hall.transform('done', s.choice);   // 건너뛰어도 새 계급이 받침 위에 서 있게
     if (s.step === STEP.CUTSCENE || s.step === STEP.TRANSFORM) {
       setCutKind(s.step, s.choice);
       const sc = s.sceneInfo;
@@ -122,7 +128,7 @@ export function createPromotionScreen({ sfx }) {
     r?.(v);
   }
 
-  function hide() { clear(); flight?.stop(); root.classList.remove('flying'); root.hidden = true; root.dataset.step = 'idle'; flow = null; }
+  function hide() { clear(); flight?.stop(); hall.stop(); hall.resetTransform(); root.classList.remove('flying'); root.hidden = true; root.dataset.step = 'idle'; flow = null; }
 
   // ---------- 버튼 ----------
   $('#pr-skip').addEventListener('click', () => flow?.skip());
@@ -141,6 +147,7 @@ export function createPromotionScreen({ sfx }) {
       e.preventDefault();
       if (st === STEP.CUTSCENE || st === STEP.TRANSFORM) flow.skip();
       else if (st === STEP.CONFIRM) flow.back();
+      else if (st === STEP.ARRIVED || st === STEP.CHOOSING) flow.abort();
     } else if (e.key === 'Enter' && !e.repeat) {
       // 포커스된 버튼은 브라우저가 누르므로, 버튼이 아닌 곳에서만 대신 누른다
       if (document.activeElement?.tagName === 'BUTTON' && root.contains(document.activeElement)) return;

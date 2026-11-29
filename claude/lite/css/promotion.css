@@ -1,16 +1,18 @@
-/* ---------- 승급소 (구조만: 비주얼은 다음 단계) ----------
+/* ---------- 승급소 ----------
    data-step 으로 보일 부분을 고른다: cutscene / arrived / choosing / confirm / promoted / aborted */
 #promotion { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: #05040a; color: #e6e3ef; }
 #promotion[hidden] { display: none; }
 #promotion .pr-cut, #promotion .pr-tower { position: absolute; inset: 0; display: none; }
 #promotion[data-step='cutscene'] .pr-cut, #promotion[data-step='transform'] .pr-cut { display: flex; }
-#promotion:not([data-step='cutscene']):not([data-step='transform']):not([data-step='idle']) .pr-tower { display: block; }
-/* 변화 컷씬은 보랏빛으로 구분 */
-#promotion.transforming .pr-over { color: #c79bff; }
-#promotion.transforming .pr-cut-steps li.now { background: #c79bff; border-color: #c79bff; }
+#promotion:not([data-step='cutscene']):not([data-step='idle']) .pr-tower { display: block; }
+/* 변신 컷씬: 승급소 풍경 그대로 수조에서 벌어진다. 글씨는 모두 숨기고 건너뛰기만 남긴다 */
+#promotion.transforming .pr-cut { z-index: 3; padding: 0; background: none; pointer-events: none; }
+#promotion.transforming .pr-cut > * { display: none; }
+#promotion.transforming #pr-skip { display: inline-block; position: absolute; right: 24px; bottom: 22px; pointer-events: auto; }
+#promotion.transforming .pr-sign, #promotion.transforming .pr-panel, #promotion.transforming .pr-abort { display: none; }
 
-/* 자리 표시: 나중에 도트 장면이 들어갈 곳 */
-.pr-cut-view, .pr-stage { display: grid; place-items: center; border: 2px dashed #3d3b4a; color: #5c5a6b; font-size: 13px; letter-spacing: .08em; background: repeating-linear-gradient(45deg, #0b0a10 0 10px, #0e0d14 10px 20px); }
+/* 자리 표시: 변화 컷씬이 들어갈 곳 */
+.pr-cut-view { display: grid; place-items: center; border: 2px dashed #3d3b4a; color: #5c5a6b; font-size: 13px; letter-spacing: .08em; background: repeating-linear-gradient(45deg, #0b0a10 0 10px, #0e0d14 10px 20px); }
 
 /* 컷씬 */
 .pr-cut { flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
@@ -23,44 +25,90 @@
 .pr-cut-steps li.done { color: #8b8998; border-color: #3d3b4a; }
 .pr-cut-steps li.now { color: #1b1305; background: #f2c14e; border-color: #f2c14e; }
 
-/* 승급소 */
-.pr-sign { position: absolute; left: 50%; top: 3vh; transform: translateX(-50%); text-align: center; white-space: nowrap; padding: 10px 30px 12px;
-  background: linear-gradient(180deg, rgba(28, 26, 38, .92), rgba(12, 11, 18, .92)); border: 2px solid #3d3b4a; box-shadow: 0 0 0 2px #05040a; z-index: 2; }
-.pr-sign b { display: block; font-weight: 400; font-size: clamp(22px, 2.2vw, 36px); letter-spacing: .2em; color: #f1dca6; }
-.pr-sign span { display: block; margin-top: 4px; font-size: 11px; letter-spacing: .3em; color: #c79bff; }
-.pr-stage { position: absolute; left: 50%; top: 14vh; transform: translateX(-50%); width: min(420px, 60vw); height: 34vh; }
-#promotion .pr-line { top: calc(14vh + 34vh + 14px); bottom: auto; }
-.pr-panel { position: absolute; left: 50%; bottom: 4vh; transform: translateX(-50%); width: min(760px, 94vw); display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.pr-greet, .pr-choose, .pr-confirm, .pr-done { display: none; width: 100%; }
-#promotion[data-step='arrived'] .pr-greet,
-#promotion[data-step='promoted'] .pr-done { display: flex; justify-content: center; }
-#promotion[data-step='choosing'] .pr-choose,
-#promotion[data-step='confirm'] .pr-choose { display: block; }
-#promotion[data-step='confirm'] .pr-confirm { display: block; }
-#promotion[data-step='promoted'] .pr-abort, #promotion[data-step='aborted'] .pr-abort { display: none; }
-#promotion[data-step='confirm'] .pr-choice:not(.on) { opacity: .35; }
+/* 승급소: 인트로와 같은 성당 안. 장면(js/promo-hall.js)이 화면을 꽉 채우고, 글씨는 위·아래 어둠에 얹는다 */
+.pr-hall { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pr-nave, .pr-tank, .pr-bishop, .pr-fx { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+.pr-tower::before, .pr-tower::after { content: ''; position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; }
+.pr-tower::before { bottom: 0; height: 34vh; background: linear-gradient(180deg, transparent, rgba(5,4,10,.6) 45%, rgba(5,4,10,.92)); }
+.pr-tower::after { top: 0; bottom: 0; background: repeating-linear-gradient(180deg, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+.pr-tower > :not(.pr-hall) { z-index: 2; }
 
-.pr-head { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: .14em; color: #8b8998; border-bottom: 2px solid #2a2836; padding-bottom: 6px; margin-bottom: 10px; }
-.pr-head small { color: #5c5a6b; letter-spacing: .06em; }
-.pr-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.pr-choice { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 6px 10px; text-align: center;
-  background: #121119; border: 2px solid #3d3b4a; box-shadow: 0 0 0 2px #05040a, 0 4px 0 #05040a; color: #e6e3ef; cursor: pointer; }
-.pr-choice:hover:not(.locked), .pr-choice:focus-visible { border-color: #8b8998; background: #1a1824; outline: none; }
-.pr-choice.on { border-color: #c79bff; background: #221a36; box-shadow: 0 0 0 2px #05040a, 0 0 16px rgba(199, 155, 255, .35); }
-.pr-choice b { font-weight: 400; font-size: 20px; color: #f1dca6; }
-.pr-choice small { font-size: 10px; letter-spacing: .16em; color: #8b8998; }
-.pr-choice span { font-size: 11px; color: #9ad6e4; }
-.pr-choice kbd, .pr-choice i { position: absolute; left: 5px; top: 5px; font-style: normal; font-size: 10px; }
-.pr-choice i { color: #5c5a6b; left: auto; right: 5px; }
-.pr-choice.locked { cursor: not-allowed; opacity: .45; filter: grayscale(1); }
-.pr-error { margin: 8px 0 0; min-height: 1.3em; font-size: 13px; color: #ff8492; text-align: center; }
-.pr-confirm p { margin: 0 0 10px; text-align: center; font-size: 18px; color: #f1dca6; }
-.pr-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
-.pr-abort { font-size: 13px; padding: 8px 14px; }
-@media (max-width: 700px) {
-  .pr-choices { grid-template-columns: repeat(3, 1fr); }
-  .pr-stage { height: 22vh; }
-  #promotion .pr-line { top: calc(14vh + 22vh + 10px); min-width: 0; max-width: 92vw; white-space: normal; }
+/* 위: 인트로 제목과 같은 결 */
+.pr-sign { position: absolute; left: 50%; top: 2.6vh; transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
+.pr-sign .over { margin: 0 0 4px; font-size: 11px; letter-spacing: .34em; color: #9ad6e4; text-shadow: 0 2px 0 #05040a; }
+.pr-sign .over span { color: #c79bff; opacity: .7; font-size: 10px; }
+.pr-sign h2 { margin: 0; font-weight: 400; font-size: clamp(30px, 4.6vh, 52px); line-height: 1; letter-spacing: .24em; padding-left: .24em; color: #f0e2bd;
+  text-shadow: 0 4px 0 #05040a, 0 -2px 0 rgba(255,255,255,.12), 0 0 18px rgba(255,210,140,.2); }
+.pr-sign .boot-rule { width: 220px; margin-top: 4px; }
+
+/* 오른쪽 위: 포기 */
+.pr-abort { position: absolute; right: 22px; top: 20px; padding: 7px 12px; font: inherit; font-size: 12px; color: #8b8998; background: rgba(11,10,16,.7); border: 2px solid #2a2836; box-shadow: 0 0 0 2px #05040a; cursor: pointer; }
+.pr-abort:hover, .pr-abort:focus-visible { color: #e6e3ef; border-color: #5c5a6b; outline: none; }
+.pr-abort kbd { margin-left: 6px; }
+
+/* 아래: 비숍의 말과 고르기 */
+.pr-panel { position: absolute; left: 50%; bottom: 3.6vh; transform: translateX(-50%); width: min(820px, 94vw); display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.pr-say { position: relative; padding: 14px 22px 10px; background: linear-gradient(180deg, rgba(20,18,30,.94), rgba(9,8,14,.94));
+  border: 2px solid #4a4658; box-shadow: 0 0 0 2px #05040a, inset 0 0 0 2px #14121c, inset 0 2px 0 4px rgba(241,220,166,.05), 0 6px 0 #05040a; }
+.pr-say::before, .pr-say::after { content: '✠'; position: absolute; top: -11px; font-size: 13px; color: #c9a768; background: #05040a; padding: 0 4px; }
+.pr-say::before { left: 14px; } .pr-say::after { right: 14px; }
+.pr-who { position: absolute; left: 50%; top: -13px; transform: translateX(-50%); padding: 2px 14px; background: #2a1f3e; border: 2px solid #c79bff; box-shadow: 0 0 0 2px #05040a;
+  font-size: 13px; letter-spacing: .2em; color: #f0e2bd; white-space: nowrap; }
+.pr-who small { margin-left: 6px; font-size: 9px; letter-spacing: .24em; color: #c79bff; }
+.pr-line { margin: 4px 0 0; min-height: 1.45em; font-size: 17px; line-height: 1.45; color: #e6e3ef; text-align: center; }
+.pr-line b { font-weight: 400; }
+.pr-caret { display: inline-block; margin-left: 6px; font-style: normal; font-size: 12px; color: #c9a768; animation: pr-caret 1s steps(2) infinite; }
+@keyframes pr-caret { 50% { transform: translateY(3px); opacity: .4; } }
+
+.pr-greet, .pr-choose, .pr-confirm, .pr-done { display: none; }
+#promotion[data-step='arrived'] .pr-greet, #promotion[data-step='promoted'] .pr-done { display: flex; justify-content: center; }
+/* 확인 단계에선 고른 계급만 크게 보여준다 (카드 줄은 접어서 수조를 가리지 않게) */
+#promotion[data-step='choosing'] .pr-choose, #promotion[data-step='confirm'] .pr-confirm { display: block; }
+#promotion[data-step='confirm'] .pr-abort, #promotion[data-step='promoted'] .pr-abort, #promotion[data-step='aborted'] .pr-abort { display: none; }
+
+/* 버튼: 석판 + 금테 */
+.pr-btn { min-width: 220px; padding: 11px 22px; font: inherit; font-size: 15px; letter-spacing: .1em; color: #e6e3ef; cursor: pointer;
+  background: #14121c; border: 2px solid #4a4658; box-shadow: 0 0 0 2px #05040a, 0 4px 0 #05040a; }
+.pr-btn:hover, .pr-btn:focus-visible { border-color: #8b8998; background: #1c1a26; outline: none; }
+.pr-btn.primary { color: #1b1305; background: linear-gradient(180deg, #f5d98a, #d9a94a); border-color: #f5e2a8; text-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.pr-btn.primary:hover, .pr-btn.primary:focus-visible { background: linear-gradient(180deg, #ffe7a4, #e6b75a); box-shadow: 0 0 0 2px #05040a, 0 4px 0 #05040a, 0 0 18px rgba(245,217,138,.35); }
+.pr-btn kbd { margin-left: 8px; opacity: .7; }
+.pr-btn:disabled { opacity: .35; cursor: default; }
+
+/* 계급 카드: 체스 기호가 주인공 */
+.pr-choices { display: grid; grid-template-columns: repeat(4, 1fr) .8fr; gap: 10px; }
+.pr-choice { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; gap: 0 10px; padding: 8px 10px 8px 12px; text-align: left; font: inherit; color: #e6e3ef; cursor: pointer;
+  background: linear-gradient(180deg, rgba(24,21,34,.95), rgba(10,9,15,.95)); border: 2px solid #3d3b4a; box-shadow: 0 0 0 2px #05040a, 0 4px 0 #05040a; }
+.pr-choice .g { grid-row: 1 / 3; font-style: normal; font-size: 38px; line-height: 1; color: #f0e2bd; text-shadow: 0 3px 0 #05040a, 0 0 14px rgba(255,210,140,.18); }
+.pr-choice b { font-weight: 400; font-size: 16px; color: #f1dca6; letter-spacing: .08em; white-space: nowrap; }
+.pr-choice b small { margin-left: 6px; }
+.pr-choice small { font-size: 9px; letter-spacing: .24em; color: #8b8998; }
+.pr-choice span { font-size: 11px; line-height: 1.3; color: #9ad6e4; }
+.pr-choice kbd { position: absolute; right: 6px; top: 6px; font-size: 10px; }
+.pr-choice i { position: absolute; right: 6px; top: 6px; font-style: normal; font-size: 10px; color: #5c5a6b; }
+.pr-choice:hover:not(.locked), .pr-choice:focus-visible { border-color: #c9a768; transform: translateY(-3px); outline: none; }
+.pr-choice:hover:not(.locked) .g, .pr-choice:focus-visible .g { color: #fff4d6; text-shadow: 0 3px 0 #05040a, 0 0 18px rgba(255,214,140,.55); }
+.pr-choice.on { border-color: #c79bff; background: linear-gradient(180deg, #2c2244, #150f22); transform: translateY(-3px); box-shadow: 0 0 0 2px #05040a, 0 0 22px rgba(199,155,255,.4); }
+.pr-choice.on .g { color: #fff; text-shadow: 0 3px 0 #05040a, 0 0 20px rgba(199,155,255,.8); }
+.pr-choice.locked { cursor: not-allowed; opacity: .5; }
+.pr-choice.locked .g { color: #5c5a6b; text-shadow: 0 3px 0 #05040a; }
+#promotion[data-step='confirm'] .pr-choice:not(.on) { opacity: .28; }
+.pr-error { margin: 6px 0 0; min-height: 1.2em; font-size: 13px; color: #ff8492; text-align: center; text-shadow: 0 2px 0 #05040a; }
+.pr-confirm p { margin: 0 0 10px; text-align: center; font-size: 22px; letter-spacing: .08em; color: #f1dca6; text-shadow: 0 2px 0 #05040a; }
+.pr-actions { display: flex; justify-content: center; gap: 12px; }
+#promotion[data-step='confirm'] .pr-error { display: none; }
+
+@media (max-width: 760px) {
+  .pr-choices { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .pr-choice.locked { display: none; }
+  .pr-choice .g { font-size: 28px; }
+  .pr-choice b small, .pr-choice span { display: none; }
+  .pr-abort kbd { display: none; }
+  .pr-line { font-size: 15px; }
+  .pr-sign .over { font-size: 9px; letter-spacing: .2em; }
+  .pr-abort { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); }
+  .pr-panel { bottom: 52px; }
+  .pr-btn { min-width: 0; flex: 1; }
 }
 
 /* 로켓 비행 도트 컷씬: 다른 화면처럼 꽉 채운다. 단계 표기·제목은 숨기고 건너뛰기만 남긴다 */

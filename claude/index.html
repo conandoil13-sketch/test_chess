@@ -255,25 +255,30 @@
       <button id="pr-skip" class="btn ghost" type="button">건너뛰기 <kbd>Esc</kbd></button>
     </div>
     <div class="pr-tower">
-      <div class="pr-sign"><b>승급소</b><span>PROMOTION TOWER · CHAMBER OF RANKS</span></div>
-      <div class="pr-stage" aria-hidden="true"><span>승급소 풍경 자리 · 폰 수조 (준비 중)</span></div>
-      <p class="officer-line pr-line"><span>비숍</span><b id="pr-line"></b></p>
+      <header class="pr-sign">
+        <p class="over"><span>◆</span> PROMOTION TOWER · CHAMBER OF RANKS <span>◆</span></p>
+        <h2>승급소</h2>
+        <div class="boot-rule" aria-hidden="true"><i></i><b>✠</b><i></i></div>
+      </header>
+      <button id="pr-abort" class="pr-abort" type="button">승급하지 않고 돌아가기 <kbd>Esc</kbd></button>
       <div class="pr-panel">
-        <div class="pr-greet"><button id="pr-begin" class="btn primary" type="button">계급 고르기 <kbd>Enter</kbd></button></div>
+        <div class="pr-say">
+          <span class="pr-who">비숍 <small>BISHOP · KEEPER OF RANKS</small></span>
+          <p class="pr-line"><b id="pr-line"></b><i class="pr-caret" aria-hidden="true">▾</i></p>
+        </div>
+        <div class="pr-greet"><button id="pr-begin" class="pr-btn primary" type="button">계급 고르기 <kbd>Enter</kbd></button></div>
         <div class="pr-choose">
-          <div class="pr-head">되고 싶은 계급 <small>숫자 키 1–4</small></div>
           <div class="pr-choices" id="pr-choices"></div>
           <p class="pr-error" id="pr-error" role="alert"></p>
         </div>
         <div class="pr-confirm">
           <p id="pr-confirm-text"></p>
           <div class="pr-actions">
-            <button id="pr-yes" class="btn primary" type="button">승급한다 <kbd>Enter</kbd></button>
-            <button id="pr-back" class="btn ghost" type="button">다시 고르기 <kbd>Esc</kbd></button>
+            <button id="pr-yes" class="pr-btn primary" type="button">승급한다 <kbd>Enter</kbd></button>
+            <button id="pr-back" class="pr-btn" type="button">다시 고르기 <kbd>Esc</kbd></button>
           </div>
         </div>
-        <div class="pr-done"><button id="pr-home" class="btn primary" type="button">지표면으로 귀환 <kbd>Enter</kbd></button></div>
-        <button id="pr-abort" class="btn ghost pr-abort" type="button">승급하지 않고 돌아가기</button>
+        <div class="pr-done"><button id="pr-home" class="pr-btn primary" type="button">지표면으로 귀환 <kbd>Enter</kbd></button></div>
       </div>
     </div>
   </section>

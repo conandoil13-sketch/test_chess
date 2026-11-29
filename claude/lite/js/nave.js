@@ -21,6 +21,8 @@ const OUT = -1, STONE = 0, LEAD = 8, CLEAR = 7;
 let GV = 0; // 창 안 세로 위치(0 아래 ~ 1 꼭대기), 하늘 모드용
 
 // 유리 칸 기본색 (1 테두리, 2 바탕, 3 메달리온, 4 중심, 5 꽃잎, 6 보조, 7 투명)
+// 승급소: 금빛 테두리, 짙은 보랏빛 바탕, 하늘빛 꽃잎 (행성 없이 늘 은은하게 켜져 있다)
+const PAL_PROMO = [null, [200, 150, 62], [58, 44, 150], [238, 200, 112], [252, 244, 222], [110, 196, 232], [150, 88, 204], [230, 240, 255]];
 const PAL_BOOT = [null, [178, 34, 58], [30, 60, 168], [236, 182, 70], [244, 232, 196], [126, 72, 200], [40, 160, 110], [220, 230, 255]];
 const PAL_OK = [null, [24, 120, 66], [44, 196, 104], [226, 206, 118], [206, 255, 220], [70, 250, 140], [130, 220, 90], [210, 255, 226]];
 const PAL_NO = [null, [140, 16, 34], [236, 46, 64], [255, 150, 56], [255, 186, 170], [255, 84, 84], [190, 56, 36], [255, 206, 196]];
@@ -130,7 +132,7 @@ function sampleGreat(win, lx, ly, pu, pv) {
   GV = ly / win.top;
   const b = pu * 2.2, bv = pv * 2.2;
   if (!pointed(lx, ly - bv, w - 2 * b, hs - bv, r - b)) return STONE;
-  const rose = sampleRose(win.rose, lx, ly, pu, pv, true);
+  const rose = sampleRose(win.rose, lx, ly, pu, pv, win.clearCore !== false);
   if (rose !== OUT) return rose;
   const iw = w - 2 * b, n = iw / pu > 44 ? 4 : 2, mw = pu * 1.8, sw = (iw - (n - 1) * mw) / n;
   const gy = ly - bv;
@@ -167,9 +169,12 @@ function fallbackTex() {
   return d;
 }
 
+// scene: 'boot'(로딩 화면) | 'hall'(이동관리국) | 'promo'(승급소: 로딩 화면 성당에서 신도석·제단을 치우고
+//        넓은 단 위에 수조를 올릴 자리를 둔다. 원창은 행성 대신 스테인드글라스, 더 고운 도트)
 export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } = {}) {
   const ctx = canvas.getContext('2d');
-  const isBoot = scene === 'boot';
+  const isPromo = scene === 'promo';
+  const isBoot = scene === 'boot' || isPromo;
   let tex = fallbackTex();
   let G = null; // 현재 해상도의 구운 장면
   let raf = 0, running = false, last = 0, t0 = performance.now();
@@ -179,7 +184,7 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
   // ---------- 장면 배치 ----------
   function layout() {
     const vw = innerWidth, vh = innerHeight;
-    const scale = Math.max(2, Math.round(vh / (isBoot ? 205 : 235)));
+    const scale = Math.max(2, Math.round(vh / (isPromo ? 310 : isBoot ? 205 : 235)));
     const W = Math.ceil(vw / scale), H = Math.ceil(vh / scale);
     const S = { W, H, scale, cx: W / 2 };
     if (isBoot) {
@@ -191,6 +196,7 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
       const gw = Math.min(1.04, S.X0 * 1.4), gr = gw * 0.82;
       const great = { type: 'great', plane: 'back', c: 0, y0: -0.3, w: gw, r: gr, D: [0, 0, -1], Ld: norm3([0.2, -0.66, -0.72]) };
       great.hs = 0.78; great.top = great.hs + archRise(gw, gr);
+      if (isPromo) great.clearCore = false;
       great.rose = { cy: great.hs + gw * 0.08, R: gw * 0.43, n: 12, core: 0.64 };
       great.lightTop = great.rose.cy - great.rose.R - 0.14;
       const wins = [great];
@@ -213,7 +219,7 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
       const Y0 = -S.Yf;
       for (const side of [-1, 1]) {
         const xa = side < 0 ? -S.X0 + 0.14 : 0.2, xb = side < 0 ? -0.2 : S.X0 - 0.14;
-        for (let z = 1.0; z < S.Zb - 0.72; z += 0.19) {
+        for (let z = 1.0; z < (isPromo ? 0 : S.Zb - 0.72); z += 0.19) {
           boxes.push({ x0: xa, x1: xb, y0: Y0, y1: Y0 + 0.24, z0: z, z1: z + 0.026, m: 'pew' });
           boxes.push({ x0: xa, x1: xb, y0: Y0 + 0.1, y1: Y0 + 0.135, z0: z - 0.1, z1: z, m: 'seat' });
           const xe = side < 0 ? xb : xa;
@@ -223,13 +229,14 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
       const sx = Math.min(0.66, S.X0 - 0.1);
       boxes.push({ x0: -sx, x1: sx, y0: Y0, y1: Y0 + 0.05, z0: S.Zb - 0.56, z1: S.Zb, m: 'step' });
       boxes.push({ x0: -sx + 0.1, x1: sx - 0.1, y0: Y0, y1: Y0 + 0.1, z0: S.Zb - 0.46, z1: S.Zb, m: 'step' });
-      boxes.push({ x0: -0.3, x1: 0.3, y0: Y0 + 0.1, y1: Y0 + 0.32, z0: S.Zb - 0.32, z1: S.Zb - 0.14, m: 'altar' });
+      if (!isPromo) boxes.push({ x0: -0.3, x1: 0.3, y0: Y0 + 0.1, y1: Y0 + 0.32, z0: S.Zb - 0.32, z1: S.Zb - 0.14, m: 'altar' });
+      else boxes.push({ x0: -sx - 0.1, x1: sx + 0.1, y0: Y0, y1: Y0 + 0.025, z0: S.Zb - 0.9, z1: S.Zb, m: 'step' });   // 승급소: 더 넓은 첫 단
       S.boxes = boxes;
       S.courses = [-0.315, S.Ys - 0.03];
       S.arcade = { y0: -S.Yf + 0.02, y1: -0.335, w: 0.15 };
       // 작은 촛불들 (제단 위, 촛대, 벽 봉헌대)
       const fl = [];
-      for (const x of [-0.24, -0.16, -0.08, 0.08, 0.16, 0.24]) fl.push({ x, y: Y0 + 0.32, z: S.Zb - 0.23, stick: 0.05 + (Math.abs(x) < 0.1 ? 0.03 : 0) });
+      if (!isPromo) for (const x of [-0.24, -0.16, -0.08, 0.08, 0.16, 0.24]) fl.push({ x, y: Y0 + 0.32, z: S.Zb - 0.23, stick: 0.05 + (Math.abs(x) < 0.1 ? 0.03 : 0) });
       for (const side of [-1, 1]) {
         for (const dz of [-0.03, 0, 0.03]) fl.push({ x: side * 0.46, y: Y0 + 0.36 + (dz === 0 ? 0.04 : 0), z: S.Zb - 0.4 + dz, stick: 0.03 });
         for (const z of [1.3, 1.82]) for (let k = 0; k < 5; k++) fl.push({ x: side * (S.X0 - 0.06), y: Y0 + 0.22 + (k % 2) * 0.03, z: z - 0.1 + k * 0.05, stick: 0.012 });
@@ -486,7 +493,7 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
     });
     // 원창(행성 자리) 화면 위치
     const great = S.wins.find(w => w.type === 'great');
-    if (great) {
+    if (great && great.clearCore !== false) {
       const R = great.rose.R * great.rose.core * f / Zb;
       G0.planet = { x: cx + f * great.c / Zb, y: vy - f * (great.y0 + great.rose.cy) / Zb, R };
     }
@@ -777,7 +784,8 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
         for (let c = 0; c < 3; c++) tint[c] /= sum || 1;
         const I = 0.22 + 1.25 * clamp((sum - 1 / 3) * 1.5);
         const breathe = 0.9 + 0.1 * Math.sin(t * 0.0011 + w * 1.7);
-        wl.push({ I: I * breathe, tint, pal: PAL_BOOT });
+        if (isPromo) wl.push({ I: (w === 0 ? 1.15 : 0.8) * breathe, tint: [1, 0.96, 0.88], pal: PAL_PROMO });
+        else wl.push({ I: I * breathe, tint, pal: PAL_BOOT });
       }
     } else {
       hall = stateTargets(t);
@@ -1021,5 +1029,11 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
   function stop() { running = false; cancelAnimationFrame(raf); }
 
   start();
-  return { setTexture, start, stop, planetAt: () => G && G.planet && { x: G.planet.x * G.S.scale, y: G.planet.y * G.S.scale, r: G.planet.R * G.S.scale } };
+  // 장면 좌표(x 가운데 0, y 바닥 -Yf, z 깊이) → 화면 css px. 수조·인물을 장면 위에 얹을 때 쓴다
+  const project = (x, y, z) => {
+    if (!G) return null;
+    const { S } = G;
+    return { x: (S.cx + S.f * x / z) * S.scale, y: (S.vy - S.f * y / z) * S.scale, scale: S.scale, floor: -S.Yf, back: S.Zb };
+  };
+  return { setTexture, start, stop, project, planetAt: () => G && G.planet && { x: G.planet.x * G.S.scale, y: G.planet.y * G.S.scale, r: G.planet.R * G.S.scale } };
 }

@@ -25,10 +25,10 @@ export const CUTSCENE = Object.freeze([
 
 // 계급을 정한 뒤 변화하러 들어가는 컷씬(지금은 글자만). 고른 계급에 따라 글이 바뀐다.
 export const TRANSFORM = Object.freeze([
-  { id: 'enter', ms: 1800, title: '입수', text: () => '폰이 승급의 수조 안으로 걸어 들어갑니다.' },
-  { id: 'dissolve', ms: 1800, title: '해체', text: () => '빛이 차오르고, 폰의 갑주가 한 겹씩 풀려 떠오릅니다.' },
-  { id: 'forge', ms: 2000, title: '재구성', text: r => `${RANK_KO[r]}의 형상이 빛 속에서 새겨집니다.` },
-  { id: 'awaken', ms: 1800, title: '각성', text: r => `수조가 열리고, ${toward(RANK_KO[r])} 눈을 뜹니다.` },
+  { id: 'enter', ms: 2400, title: '입수', text: () => '폰이 승급의 수조 안으로 걸어 들어갑니다.' },
+  { id: 'dissolve', ms: 2400, title: '해체', text: () => '빛이 차오르고, 폰의 갑주가 한 겹씩 풀려 떠오릅니다.' },
+  { id: 'forge', ms: 2600, title: '재구성', text: r => `${RANK_KO[r]}의 형상이 빛 속에서 새겨집니다.` },
+  { id: 'awaken', ms: 2400, title: '각성', text: r => `수조가 열리고, ${toward(RANK_KO[r])} 눈을 뜹니다.` },
 ]);
 export const sceneList = step => (step === 'transform' ? TRANSFORM : CUTSCENE);
 
