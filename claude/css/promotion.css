@@ -62,3 +62,11 @@
   .pr-stage { height: 22vh; }
   #promotion .pr-line { top: calc(14vh + 22vh + 10px); min-width: 0; max-width: 92vw; white-space: normal; }
 }
+
+/* 로켓 비행 도트 컷씬: 다른 화면처럼 꽉 채운다. 단계 표기·제목은 숨기고 건너뛰기만 남긴다 */
+.pr-flight { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; }
+#promotion.flying { background: #030208; }
+#promotion.flying .pr-flight { display: block; }
+#promotion.flying .pr-over, #promotion.flying .pr-cut-view, #promotion.flying .pr-cut b,
+#promotion.flying .pr-cut p, #promotion.flying .pr-cut-steps { display: none; }
+#promotion.flying #pr-skip { position: absolute; right: 24px; bottom: 22px; z-index: 1; }

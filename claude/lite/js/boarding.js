@@ -58,6 +58,324 @@ const sy = (z, up = 0) => HOR + (F - up * F) / z;   // up: 바닥에서 위로 �
 const POSTS = []; for (let z = 1.6; z <= Z_END + 0.01; z += 0.7) POSTS.push(z);
 const RUN = []; for (let z = 1.9; z <= Z_END - 0.2; z += 0.42) RUN.push(z);
 
+// ---------------- 정적 배경 굽기 (rocket:false 면 로켓 없이: 비행 컷씬이 로켓을 따로 움직인다) ----------------
+export function bakeDeck(theme, { rocket = true } = {}) {
+  const T = THEME[theme];
+  const buf = new Uint32Array(W * H);
+  const put = (x, y, c) => { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = c[0] | (c[1] << 8) | (c[2] << 16) | 0xff000000; };
+  const get = (x, y) => { const v = buf[y * W + x]; return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255]; };
+
+  // 하늘: 위는 깊은 남색, 지평선 쪽으로 보랏빛 — 단계는 Bayer 로만 잇는다
+  const SKY = ['#06050d', '#0a0918', '#100e24', '#181532', '#221d42', '#2e2652', '#3c3160'].map(rgb);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const f = Math.pow(y / HOR, 1.5) * (SKY.length - 1), i = Math.min(SKY.length - 1, Math.floor(f));
+    put(x, y, SKY[Math.min(SKY.length - 1, i + (dith(x, y, f - i) ? 1 : 0))]);
+  }
+  // 은하 띠(옅은 보랏빛 먼지) + 고정 별
+  for (let y = 0; y < HOR; y++) for (let x = 0; x < W; x++) {
+    const d = Math.abs((y - 40) - (x - 240) * 0.28) / 30;
+    if (d < 1) {
+      const n = fbm(x / 26, y / 14, 3, 3);
+      const k = (1 - d) * (1 - d) * clamp((n - 0.35) * 2);
+      if (dith(x, y, k * 0.55)) put(x, y, mixc(get(x, y), [92, 74, 128], 0.35));
+    }
+    const h = hash(x, y, 17);
+    if (h < 0.0016) put(x, y, h < 0.0005 ? [236, 236, 255] : [150, 150, 196]);
+  }
+  // 고리 가스 행성(왼쪽 위): 위도 띠 + 소용돌이, 왼쪽 위에서 오는 빛, 디더 명암 경계, 대기 테두리,
+  // 여러 겹의 고리(가운데 틈), 고리가 행성에 드리운 그림자, 행성이 고리 뒤쪽에 드리운 그림자
+  const GX0 = 82, GY0 = 46, GR = 24, TILT = -0.32, FLAT = 0.3;
+  const GP = ['#0e1a2a', '#16283c', '#1f3a50', '#2c5266', '#3f6e7a', '#5c8c88', '#86ac98', '#b8ccaa', '#e2e4c4'].map(rgb);
+  const RINGS = [[30, 33, 0.55], [33.5, 38, 0.85], [39.5, 43, 0.7], [43, 45, 0.4]];   // [안, 밖, 밝기]
+  const ringAt = (dx, dy) => {
+    const u = dx * Math.cos(TILT) + dy * Math.sin(TILT), v = (-dx * Math.sin(TILT) + dy * Math.cos(TILT)) / FLAT;
+    const r = Math.hypot(u, v);
+    for (const [r0, r1, k] of RINGS) if (r >= r0 && r < r1) return { r, v, k, u };
+    return null;
+  };
+  const LX = -0.62, LY = -0.5, LZ = 0.6;
+  const onPlanet = (dx, dy) => dx * dx + dy * dy <= GR * GR;
+  const planetShade = (dx, dy) => {
+    const nz = Math.sqrt(Math.max(0, GR * GR - dx * dx - dy * dy)) / GR, nx = dx / GR, ny = dy / GR;
+    return clamp(nx * LX + ny * LY + nz * LZ);
+  };
+  const ringPx = (x, y, dx, dy, R) => {
+    // 행성 그림자: 빛 반대쪽 뒤로 떨어진다
+    let k = R.k * (0.75 + 0.25 * Math.sin(R.r * 2.3));
+    const sdx = dx + 6, sdy = dy + 5;
+    if (R.v < 0 && onPlanet(sdx * 0.8, sdy * 0.8)) k *= 0.3;
+    const lit = clamp(0.35 + 0.5 * (-R.u / 45) + 0.35);
+    const f = clamp(k * lit) * 4;
+    const C = [[38, 32, 52], [74, 62, 92], [120, 104, 136], [170, 152, 174], [214, 200, 206]];
+    const i = Math.floor(f);
+    put(x, y, C[Math.min(4, i + (dith(x, y, f - i) ? 1 : 0))]);
+  };
+  for (let y = -30; y <= 30; y++) for (let x = -50; x <= 50; x++) {
+    const R = ringAt(x, y);
+    if (R && R.v < 0 && !onPlanet(x, y)) ringPx(GX0 + x, GY0 + y, x, y, R);   // 고리 뒤쪽 절반
+  }
+  // 대기 번짐(행성 둘레 한 겹 옅은 빛, 빛 쪽만)
+  for (let y = -GR - 2; y <= GR + 2; y++) for (let x = -GR - 2; x <= GR + 2; x++) {
+    const d = Math.hypot(x, y);
+    if (d > GR && d < GR + 2.2 && (x * LX + y * LY) / d > 0.1 && dith(x, y, (GR + 2.2 - d) / 2.2 * 0.7)) put(GX0 + x, GY0 + y, [84, 130, 140]);
+  }
+  for (let y = -GR; y <= GR; y++) for (let x = -GR; x <= GR; x++) {
+    if (!onPlanet(x, y)) continue;
+    const lat = y / GR, sh = planetShade(x, y);
+    // 위도 띠: 소용돌이로 흔들리는 경계
+    const wob = fbm((x + 40) / 9, y / 3.2, 31, 3) * 2.2 + Math.sin(x * 0.35 + y) * 0.15;
+    const band = Math.sin(lat * 9.5 + wob) * 0.5 + 0.5;
+    let base = 0.26 + band * 0.55 + (Math.abs(lat) > 0.75 ? -0.14 : 0) + (fbm(x / 4, y / 1.6, 33, 2) - 0.5) * 0.18;
+    // 큰 폭풍 눈 하나
+    const sx_ = x + 8, sy_ = y - 7, se = (sx_ * sx_) / 30 + (sy_ * sy_) / 6;
+    if (se < 1) base += 0.18 * (1 - se) * (Math.sin(Math.atan2(sy_, sx_) * 2 + se * 6) * 0.5 + 0.5);
+    let f = clamp(base * (0.15 + 1.05 * sh)) * (GP.length - 1);
+    // 가장자리 어둡게
+    const rim = Math.hypot(x, y) / GR;
+    if (rim > 0.92) f -= (rim - 0.92) * 12 * (1 - sh);
+    // 고리 그림자: 고리 앞쪽 바로 아래 띠
+    const S2 = ringAt(x - 3, y - 6);
+    if (S2 && S2.v > 0) f *= 0.45;
+    f = clamp(f, 0, GP.length - 1);
+    const i = Math.floor(f);
+    let c = GP[Math.min(GP.length - 1, i + (dith(x, y, f - i) ? 1 : 0))];
+    if (rim > 0.95 && sh > 0.45) c = mixc(c, [200, 236, 220], 0.45);   // 밝은 쪽 대기 테두리
+    put(GX0 + x, GY0 + y, c);
+  }
+  for (let y = -30; y <= 30; y++) for (let x = -50; x <= 50; x++) {
+    const R = ringAt(x, y);
+    if (R && R.v >= 0) ringPx(GX0 + x, GY0 + y, x, y, R);   // 고리 앞쪽 절반
+  }
+  // 멀리 작은 얼음 행성(초승달처럼 한쪽만 밝다)
+  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
+    if (x * x + y * y > 25.5) continue;
+    const sh = clamp((-x * 0.7 - y * 0.4) / 5 + 0.25);
+    const C = [[22, 28, 46], [44, 62, 92], [96, 132, 170], [180, 214, 236]];
+    const f = sh * 3, i = Math.floor(f);
+    put(186 + x, 22 + y, C[Math.min(3, i + (dith(x, y, f - i) ? 1 : 0))]);
+  }
+
+  // 저 멀리 떠 있는 승급소(작은 섬 + 첨탑 실루엣, 하늘빛 창)
+  const SX0 = 404, SY0 = 60;
+  for (let y = 0; y < 16; y++) {
+    const hw = Math.round(17 * (1 - y / 16) ** 1.3 + (hash(y, 3, 2) * 2 | 0));
+    for (let x = -hw; x <= hw; x++) put(SX0 + x, SY0 + y, y === 0 ? [88, 82, 112] : x > hw * 0.4 ? [26, 23, 38] : [40, 36, 56]);
+  }
+  const tower = (x0, top, w) => { for (let y = top; y < SY0; y++) for (let x = 0; x < w; x++) put(x0 + x, y, x === 0 ? [92, 86, 118] : [44, 40, 60]); for (let k = 0; k < 6; k++) for (let x = Math.floor(k / 2); x < w - Math.floor(k / 2); x++) put(x0 + x, top - 6 + k, [60, 56, 80]); };
+  tower(SX0 - 3, SY0 - 22, 7); tower(SX0 - 12, SY0 - 10, 4); tower(SX0 + 8, SY0 - 13, 4);
+  for (const [x, y] of [[SX0, SY0 - 18], [SX0, SY0 - 12], [SX0 - 11, SY0 - 6], [SX0 + 9, SY0 - 8], [SX0 + 1, SY0 - 5]]) put(x, y, [120, 220, 255]);
+
+  // 갑판 아래로 깔린 구름 바다
+  for (let y = HOR; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = (y - HOR) / (H - HOR);
+    const n = fbm(x / (40 - v * 18), (y - HOR) / (6 + v * 10), 4, 21);
+    const base = [mixc([46, 38, 76], [24, 20, 44], v), mixc([70, 60, 106], [38, 32, 64], v), mixc([110, 98, 150], [62, 54, 96], v)];
+    const f = clamp((n - 0.3) * 2.4) * 2, i = Math.floor(f);
+    let c = base[Math.min(2, i + (dith(x, y, f - i) ? 1 : 0))];
+    if (y < HOR + 2) c = mixc(c, [120, 104, 160], 0.45);
+    put(x, y, c);
+  }
+
+  // 체스판 갑판
+  const L = rgb(T.sqL), D = rgb(T.sqD), FOGC = [50, 44, 80];
+  const TS = 0.388;
+  for (let y = Math.ceil(sy(Z_END)); y < H; y++) {
+    const z = F / (y + 0.5 - HOR);
+    for (let x = 0; x < W; x++) {
+      const wx = (x + 0.5 - CX) * z / F;
+      if (Math.abs(wx) > WD) continue;
+      const odd = (Math.floor(wx / TS + 100) + Math.floor(z / TS)) & 1;
+      let c = odd ? L : D;
+      // 칸 사이 줄눈
+      const gx = Math.abs(((wx / TS) % 1 + 1) % 1 - 0.5) > 0.47, gz = Math.abs(((z / TS) % 1 + 1) % 1 - 0.5) > 0.47 - z * 0.004;
+      if (gx || gz) c = mixc(c, INK, 0.45);
+      // 대리석 결
+      if (hash(Math.floor(wx * 60), Math.floor(z * 40), 5) < 0.06) c = mixc(c, [200, 196, 220], odd ? 0.12 : 0.05);
+      // 멀수록 안개 색으로
+      const fk = clamp((z - 2.2) / (Z_END - 2.2)) * 0.75;
+      c = dith(x, y, fk) ? mixc(c, FOGC, 0.55) : c;
+      // 가운데 유도로: 조금 밝은 띠
+      if (Math.abs(wx) < 0.36 && Math.abs(wx) > 0.3) c = mixc(c, INK, 0.5);
+      put(x, y, c);
+    }
+  }
+  // 갑판 가장자리 돌 테두리
+  for (let y = Math.ceil(sy(Z_END)); y < H; y++) {
+    const z = F / (y + 0.5 - HOR);
+    for (const s of [-1, 1]) {
+      const x0 = sx(s * WD, z), w = Math.max(1, 0.06 * F / z);
+      for (let k = 0; k < w; k++) put(x0 + (s < 0 ? -k : k), y, k === 0 ? rgb(T.rail[0]) : rgb(T.rail[2]));
+    }
+  }
+
+  // 발사대: 팔각 석조 단 (갑판 끝)
+  const PADY = Math.round(sy(Z_END)) - 1, R = rgb(T.rail[0]), Rm = rgb(T.rail[1]), Rd = rgb(T.rail[2]);
+  for (let y = PADY - 8; y <= PADY + 4; y++) {
+    const top = y <= PADY;
+    const dy = top ? (y - (PADY - 4)) / 4 : 0;
+    const hw = top ? Math.round(44 - Math.max(0, Math.abs(dy) - 0.4) * 22) : 44 - (y - PADY);
+    for (let x = -hw; x <= hw; x++) {
+      let c = top ? (Math.abs(x) > hw - 1 || y === PADY - 8 ? INK : y < PADY - 5 ? R : Rm) : (y === PADY + 4 || Math.abs(x) === hw ? INK : Rd);
+      if (!top && y === PADY + 2 && x % 8 === 0) c = [90, 210, 255];
+      put(CX + x, y, c);
+    }
+  }
+
+  if (rocket) paintRocket(put, theme);
+
+  // 정비 탑(오른쪽): 격자 기둥 + 로켓으로 뻗은 팔
+  const GX = 284, GT = 30;
+  for (let y = GT; y <= PADY; y++) {
+    for (const x of [GX, GX + 12]) { put(x, y, [70, 66, 90]); put(x + 1, y, [34, 32, 46]); }
+    const seg = (y - GT) % 12;
+    put(GX + 1 + seg, y, [56, 52, 74]); put(GX + 12 - seg, y, [40, 38, 54]);
+  }
+  for (let x = GX - 2; x <= GX + 14; x++) { put(x, GT - 1, INK); put(x, GT, [90, 86, 112]); }
+  for (const ay of [60, 108]) for (let x = CX + 15; x < GX; x++) { put(x, ay, [80, 76, 100]); put(x, ay + 1, [34, 32, 46]); if (x % 4 === 0) put(x, ay + 2, [34, 32, 46]); }
+
+  // 난간: 기둥 + 작은 첨탑 + 위·아래 가로대 + 촘촘한 동자
+  const rail = (z, s) => [sx(s * WD, z), sy(z), F / z];
+  for (const s of [-1, 1]) {
+    for (let z = POSTS[0]; z < Z_END; z += 0.1) {
+      const [x, y, k] = rail(z, s), h = 0.2 * k;
+      for (let j = 1; j < h; j++) put(x, y - j, j < 2 ? Rd : Rm);
+    }
+    for (let i = 0; i < POSTS.length - 1; i++) {
+      const [x0, y0, k0] = rail(POSTS[i], s), [x1, y1, k1] = rail(POSTS[i + 1], s);
+      const n = Math.ceil(Math.abs(x1 - x0)) + 1;
+      for (let j = 0; j <= n; j++) {
+        const u = j / n, x = x0 + (x1 - x0) * u, k = k0 + (k1 - k0) * u, yb = y0 + (y1 - y0) * u;
+        put(x, yb - 0.24 * k, R); put(x, yb - 0.24 * k + 1, Rd);
+      }
+    }
+    for (const z of POSTS) {
+      const [x, y, k] = rail(z, s), w = Math.max(1, Math.round(0.07 * k)), h = Math.round(0.3 * k), sp = Math.round(0.14 * k);
+      for (let j = 0; j < h; j++) for (let i = -w; i <= w; i++) put(x + i, y - j, Math.abs(i) === w ? INK : i < 0 ? R : Rm);
+      for (let j = 0; j < sp; j++) { const hw = Math.round(w * (1 - j / sp)); for (let i = -hw; i <= hw; i++) put(x + i, y - h - j, Math.abs(i) === hw ? INK : i < 0 ? R : Rm); }
+    }
+  }
+  return buf;
+}
+
+// 로켓만 그린다. 좌표는 탑승장 장면 기준(가운데 CX, 분사구 위 BASE). 다른 곳에 그리려면 put 을 옮겨서 넘긴다.
+export const ROCKET_BASE = Math.round(sy(Z_END)) - 7, ROCKET_CX = CX;
+export function paintRocket(put, theme) {
+  const T = THEME[theme] || THEME.white, BASE = ROCKET_BASE;
+  // 로켓: 고딕 대성당 첨탑을 세운 모양. 아래 → 위로
+  //   기단(넓은 몸통 + 바깥 버팀벽 기둥과 공중 버팀벽) → 1단(첨두창 둘 + 박공) → 2단(장미창 + 박공)
+  //   → 3단 팔각 등탑(투각 첨두창 셋) → 크로켓이 줄지은 투각 첨탑 → 십자 꼭대기 장식
+  //   단마다 처마 띠와 모서리 작은 첨탑. 빛은 왼쪽 위.
+  const RK = T.rocket.map(rgb), GLOW = [96, 206, 246], GLOW2 = [200, 246, 255], VOID = [30, 40, 62];
+  const shadeAt = (x, y, nx) => { const f = clamp(1.4 + nx * 2.4, 0, RK.length - 1); const i = Math.floor(f); return RK[Math.min(RK.length - 1, i + (dith(x + 7, y, f - i) ? 1 : 0))]; };
+  const col = (y0, y1, hwAt) => {   // 가운데 기둥 하나를 위아래로 채운다
+    for (let y = y0; y <= y1; y++) {
+      const hw = hwAt(y), r = Math.round(hw);
+      for (let x = -r - 1; x <= r + 1; x++) put(CX + x, y, Math.abs(x) > r ? INK : shadeAt(x, y, x / Math.max(1, hw)));
+    }
+  };
+  const box = (x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, x === x0 || x === x1 || y === y0 ? INK : shadeAt(x, y, ((x - x0) / Math.max(1, x1 - x0)) * 2 - 1)); };
+  const pinnacle = (x, top, base, w = 1) => {   // 작은 첨탑: 꼭지 → 크로켓 달린 뿔 → 몸
+    const L = Math.max(4, Math.round((base - top) * 0.55));
+    for (let y = top; y <= base; y++) {
+      const hw = y < top + L ? Math.floor((y - top) / L * (w + 1)) : w;
+      for (let i = -hw - 1; i <= hw + 1; i++) put(x + i, y, Math.abs(i) > hw ? INK : i < 0 ? RK[0] : i === 0 ? RK[1] : RK[3]);
+      if (y > top + 2 && y < top + L && (y - top) % 3 === 0) { put(x - hw - 2, y, RK[1]); put(x + hw + 2, y + 1, RK[3]); }
+    }
+    put(x, top - 1, RK[0]); put(x, top - 2, INK);
+  };
+  const cornice = (y, hw) => {   // 처마 띠 + 난간 구멍
+    for (let x = -hw - 2; x <= hw + 2; x++) {
+      const edge = Math.abs(x) === hw + 2;
+      put(CX + x, y - 1, INK); put(CX + x, y, edge ? INK : x < 0 ? RK[0] : RK[2]); put(CX + x, y + 1, edge ? INK : (x & 1) ? RK[4] : RK[2]); put(CX + x, y + 2, INK);
+    }
+  };
+  const lancet = (cx, y0, y1, w, fill = GLOW) => {   // 첨두창: 위가 뾰족, 가운데 멀리언
+    for (let y = y0; y <= y1; y++) {
+      const t = y - y0, hw = t < w ? Math.floor(t * w / w / 1.2) : w;
+      for (let x = -hw - 1; x <= hw + 1; x++) {
+        const edge = Math.abs(x) > hw || y === y1;
+        put(cx + x, y, edge ? INK : x === 0 && w >= 2 && t > w ? RK[4] : (t < 3 ? GLOW2 : fill));
+      }
+    }
+  };
+  const gable = (cx, baseY, hw, h) => {   // 박공(뾰족 삼각 지붕) + 크로켓 + 꼭대기 장식
+    for (let j = 0; j <= h; j++) {
+      const w = Math.round(hw * (1 - j / h)), y = baseY - j;
+      for (const s of [-1, 1]) { put(cx + s * w, y, INK); put(cx + s * (w - 1), y, s < 0 ? RK[0] : RK[2]); }
+      if (j % 3 === 1 && w > 1) { put(cx - w - 1, y, RK[1]); put(cx + w + 1, y, RK[3]); }
+    }
+    put(cx, baseY - h - 1, RK[0]); put(cx, baseY - h - 2, RK[0]); put(cx - 1, baseY - h - 1, INK); put(cx + 1, baseY - h - 1, INK);
+  };
+
+  // 공중 버팀벽 + 바깥 기둥 (몸통 뒤)
+  for (const s of [-1, 1]) {
+    const px = CX + s * 30;
+    box(px - 3, px + 3, 124, BASE);                                  // 바깥 버팀벽 기둥
+    for (let y = 128; y < BASE - 2; y += 7) put(px + (s < 0 ? -1 : 1), y, INK);
+    pinnacle(px, 100, 124, 2);
+    // 공중 버팀벽: 기둥 꼭대기에서 몸통으로 비스듬히, 아래는 뾰족 아치로 뚫린다
+    for (let k = 0; k <= 16; k++) {
+      const x = px - s * k, yTop = Math.round(122 - k * 1.3);
+      for (let j = 0; j < 6; j++) put(x, yTop + j, j === 0 || j === 5 ? INK : j === 1 ? (s < 0 ? RK[0] : RK[2]) : s < 0 ? RK[1] : RK[3]);
+      if (k % 4 === 2) { put(x, yTop - 1, s < 0 ? RK[0] : RK[2]); put(x, yTop - 2, INK); }   // 버팀벽 등 위 크로켓
+    }
+    // 아래 지느러미: 몸통에서 바깥 기둥 발까지, 뾰족 아치 두 개로 뚫린 판
+    for (let y = 128; y <= BASE; y++) {
+      const out = 14 + (y - 128) / (BASE - 128) * 13;
+      for (let x = 15; x <= out; x++) {
+        const ax = x - 15, ay = y - 128;
+        const arch = (ax > 1 && ax < 6 && ay > 6 + Math.abs(ax - 3.5) * 1.2 && y < BASE - 2) || (ax > 7 && ax < 11 && ay > 10 + Math.abs(ax - 9) * 1.2 && y < BASE - 2);
+        if (arch) continue;
+        put(CX + s * x, y, x >= out - 1 || y === BASE ? INK : s < 0 ? RK[2] : RK[4]);
+      }
+    }
+    box(CX + s * 20 - 2, CX + s * 20 + 2, 132, BASE);                // 안쪽 낮은 기둥
+    pinnacle(CX + s * 20, 120, 132, 1);
+  }
+  // 기단 (넓은 몸통)
+  col(118, BASE, () => 14);
+  for (const xo of [-9, -3, 3, 9]) lancet(CX + xo, 126, 144, 1, [60, 150, 200]);
+  cornice(117, 14);
+  // 1단
+  col(92, 116, () => 12);
+  lancet(CX - 5, 99, 114, 2); lancet(CX + 5, 99, 114, 2);
+  gable(CX - 5, 99, 4, 6); gable(CX + 5, 99, 4, 6);
+  cornice(91, 12);
+  for (const s of [-1, 1]) pinnacle(CX + s * 14, 78, 92, 1);
+  // 2단: 장미창 + 큰 박공
+  col(66, 90, () => 10.5);
+  for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) {
+    const d = Math.hypot(x, y);
+    if (d > 7.2) continue;
+    const a = Math.atan2(y, x), petal = Math.cos(a * 6) * 0.5 + 0.5;
+    const c = d > 6.3 ? INK : d < 1.4 ? GLOW2 : (d > 2.2 && d < 2.9) || (Math.abs(Math.sin(a * 6)) < 0.25 && d > 2.9) ? [44, 62, 92] : d > 4.6 + petal * 1.2 ? RK[3] : petal > 0.5 ? GLOW : [70, 160, 210];
+    put(CX + x, 80 + y, c);
+  }
+  gable(CX, 72, 9, 9);
+  cornice(65, 10);
+  for (const s of [-1, 1]) pinnacle(CX + s * 12, 52, 66, 1);
+  // 3단 팔각 등탑: 투각 첨두창 셋
+  col(46, 64, () => 8);
+  for (const xo of [-4, 0, 4]) lancet(CX + xo, 50, 62, 1, VOID.map((v, i) => Math.round(v * 0.4 + GLOW[i] * 0.6)));
+  for (const xo of [-4, 0, 4]) gable(CX + xo, 50, 2, 3);
+  cornice(45, 8);
+  for (const s of [-1, 1]) pinnacle(CX + s * 9, 32, 46, 0);
+  // 투각 첨탑: 크로켓 줄 + 가로 띠 + 작은 빛 구멍
+  col(12, 44, y => 8 * Math.pow((y - 12) / 32, 1.25));
+  for (let y = 14; y < 44; y++) {
+    const hw = Math.round(8 * Math.pow((y - 12) / 32, 1.25));
+    if (y % 4 === 0 && hw > 0) { put(CX - hw - 2, y, RK[0]); put(CX - hw - 3, y, INK); put(CX + hw + 2, y + 1, RK[3]); put(CX + hw + 3, y + 1, INK); }
+    if (y % 8 === 4 && hw > 1) for (let x = -hw; x <= hw; x++) put(CX + x, y, INK);
+    if (y % 8 === 0 && hw > 2) { put(CX - 1, y + 1, GLOW); put(CX + 1, y + 1, [60, 150, 200]); }
+  }
+  // 꼭대기 십자 장식
+  for (let y = 3; y < 12; y++) put(CX, y, y < 5 ? GLOW2 : RK[1]);
+  for (let x = -2; x <= 2; x++) put(CX + x, 6, x < 0 ? RK[0] : RK[2]);
+  put(CX - 3, 6, INK); put(CX + 3, 6, INK); put(CX, 2, INK);
+  // 분사구 셋
+  for (const xo of [-8, 0, 8]) for (let y = BASE + 1; y <= BASE + 4; y++) for (let x = -2 - (y - BASE) / 2; x <= 2 + (y - BASE) / 2; x++) put(CX + xo + x, y, Math.abs(x) >= 2 + (y - BASE) / 2 - 0.6 ? INK : [40, 38, 52]);
+}
+
 export function createBoarding(canvas, { theme = 'white', zoom = 2, getState = () => 'idle', isActive = () => true } = {}) {
   const getZoom = typeof zoom === 'function' ? zoom : () => zoom;
   const low = canvasOf(W, H), lc = low.getContext('2d');
@@ -80,316 +398,6 @@ export function createBoarding(canvas, { theme = 'white', zoom = 2, getState = (
   }
   makeStateFx('idle');
 
-  // ---------------- 정적 배경 굽기 ----------------
-  function bake() {
-    const T = THEME[theme];
-    const buf = new Uint32Array(W * H);
-    const put = (x, y, c) => { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) buf[y * W + x] = c[0] | (c[1] << 8) | (c[2] << 16) | 0xff000000; };
-    const get = (x, y) => { const v = buf[y * W + x]; return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255]; };
-
-    // 하늘: 위는 깊은 남색, 지평선 쪽으로 보랏빛 — 단계는 Bayer 로만 잇는다
-    const SKY = ['#06050d', '#0a0918', '#100e24', '#181532', '#221d42', '#2e2652', '#3c3160'].map(rgb);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const f = Math.pow(y / HOR, 1.5) * (SKY.length - 1), i = Math.min(SKY.length - 1, Math.floor(f));
-      put(x, y, SKY[Math.min(SKY.length - 1, i + (dith(x, y, f - i) ? 1 : 0))]);
-    }
-    // 은하 띠(옅은 보랏빛 먼지) + 고정 별
-    for (let y = 0; y < HOR; y++) for (let x = 0; x < W; x++) {
-      const d = Math.abs((y - 40) - (x - 240) * 0.28) / 30;
-      if (d < 1) {
-        const n = fbm(x / 26, y / 14, 3, 3);
-        const k = (1 - d) * (1 - d) * clamp((n - 0.35) * 2);
-        if (dith(x, y, k * 0.55)) put(x, y, mixc(get(x, y), [92, 74, 128], 0.35));
-      }
-      const h = hash(x, y, 17);
-      if (h < 0.0016) put(x, y, h < 0.0005 ? [236, 236, 255] : [150, 150, 196]);
-    }
-    // 고리 가스 행성(왼쪽 위): 위도 띠 + 소용돌이, 왼쪽 위에서 오는 빛, 디더 명암 경계, 대기 테두리,
-    // 여러 겹의 고리(가운데 틈), 고리가 행성에 드리운 그림자, 행성이 고리 뒤쪽에 드리운 그림자
-    const GX0 = 82, GY0 = 46, GR = 24, TILT = -0.32, FLAT = 0.3;
-    const GP = ['#0e1a2a', '#16283c', '#1f3a50', '#2c5266', '#3f6e7a', '#5c8c88', '#86ac98', '#b8ccaa', '#e2e4c4'].map(rgb);
-    const RINGS = [[30, 33, 0.55], [33.5, 38, 0.85], [39.5, 43, 0.7], [43, 45, 0.4]];   // [안, 밖, 밝기]
-    const ringAt = (dx, dy) => {
-      const u = dx * Math.cos(TILT) + dy * Math.sin(TILT), v = (-dx * Math.sin(TILT) + dy * Math.cos(TILT)) / FLAT;
-      const r = Math.hypot(u, v);
-      for (const [r0, r1, k] of RINGS) if (r >= r0 && r < r1) return { r, v, k, u };
-      return null;
-    };
-    const LX = -0.62, LY = -0.5, LZ = 0.6;
-    const onPlanet = (dx, dy) => dx * dx + dy * dy <= GR * GR;
-    const planetShade = (dx, dy) => {
-      const nz = Math.sqrt(Math.max(0, GR * GR - dx * dx - dy * dy)) / GR, nx = dx / GR, ny = dy / GR;
-      return clamp(nx * LX + ny * LY + nz * LZ);
-    };
-    const ringPx = (x, y, dx, dy, R) => {
-      // 행성 그림자: 빛 반대쪽 뒤로 떨어진다
-      let k = R.k * (0.75 + 0.25 * Math.sin(R.r * 2.3));
-      const sdx = dx + 6, sdy = dy + 5;
-      if (R.v < 0 && onPlanet(sdx * 0.8, sdy * 0.8)) k *= 0.3;
-      const lit = clamp(0.35 + 0.5 * (-R.u / 45) + 0.35);
-      const f = clamp(k * lit) * 4;
-      const C = [[38, 32, 52], [74, 62, 92], [120, 104, 136], [170, 152, 174], [214, 200, 206]];
-      const i = Math.floor(f);
-      put(x, y, C[Math.min(4, i + (dith(x, y, f - i) ? 1 : 0))]);
-    };
-    for (let y = -30; y <= 30; y++) for (let x = -50; x <= 50; x++) {
-      const R = ringAt(x, y);
-      if (R && R.v < 0 && !onPlanet(x, y)) ringPx(GX0 + x, GY0 + y, x, y, R);   // 고리 뒤쪽 절반
-    }
-    // 대기 번짐(행성 둘레 한 겹 옅은 빛, 빛 쪽만)
-    for (let y = -GR - 2; y <= GR + 2; y++) for (let x = -GR - 2; x <= GR + 2; x++) {
-      const d = Math.hypot(x, y);
-      if (d > GR && d < GR + 2.2 && (x * LX + y * LY) / d > 0.1 && dith(x, y, (GR + 2.2 - d) / 2.2 * 0.7)) put(GX0 + x, GY0 + y, [84, 130, 140]);
-    }
-    for (let y = -GR; y <= GR; y++) for (let x = -GR; x <= GR; x++) {
-      if (!onPlanet(x, y)) continue;
-      const lat = y / GR, sh = planetShade(x, y);
-      // 위도 띠: 소용돌이로 흔들리는 경계
-      const wob = fbm((x + 40) / 9, y / 3.2, 31, 3) * 2.2 + Math.sin(x * 0.35 + y) * 0.15;
-      const band = Math.sin(lat * 9.5 + wob) * 0.5 + 0.5;
-      let base = 0.26 + band * 0.55 + (Math.abs(lat) > 0.75 ? -0.14 : 0) + (fbm(x / 4, y / 1.6, 33, 2) - 0.5) * 0.18;
-      // 큰 폭풍 눈 하나
-      const sx_ = x + 8, sy_ = y - 7, se = (sx_ * sx_) / 30 + (sy_ * sy_) / 6;
-      if (se < 1) base += 0.18 * (1 - se) * (Math.sin(Math.atan2(sy_, sx_) * 2 + se * 6) * 0.5 + 0.5);
-      let f = clamp(base * (0.15 + 1.05 * sh)) * (GP.length - 1);
-      // 가장자리 어둡게
-      const rim = Math.hypot(x, y) / GR;
-      if (rim > 0.92) f -= (rim - 0.92) * 12 * (1 - sh);
-      // 고리 그림자: 고리 앞쪽 바로 아래 띠
-      const S2 = ringAt(x - 3, y - 6);
-      if (S2 && S2.v > 0) f *= 0.45;
-      f = clamp(f, 0, GP.length - 1);
-      const i = Math.floor(f);
-      let c = GP[Math.min(GP.length - 1, i + (dith(x, y, f - i) ? 1 : 0))];
-      if (rim > 0.95 && sh > 0.45) c = mixc(c, [200, 236, 220], 0.45);   // 밝은 쪽 대기 테두리
-      put(GX0 + x, GY0 + y, c);
-    }
-    for (let y = -30; y <= 30; y++) for (let x = -50; x <= 50; x++) {
-      const R = ringAt(x, y);
-      if (R && R.v >= 0) ringPx(GX0 + x, GY0 + y, x, y, R);   // 고리 앞쪽 절반
-    }
-    // 멀리 작은 얼음 행성(초승달처럼 한쪽만 밝다)
-    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
-      if (x * x + y * y > 25.5) continue;
-      const sh = clamp((-x * 0.7 - y * 0.4) / 5 + 0.25);
-      const C = [[22, 28, 46], [44, 62, 92], [96, 132, 170], [180, 214, 236]];
-      const f = sh * 3, i = Math.floor(f);
-      put(186 + x, 22 + y, C[Math.min(3, i + (dith(x, y, f - i) ? 1 : 0))]);
-    }
-
-    // 저 멀리 떠 있는 승급소(작은 섬 + 첨탑 실루엣, 하늘빛 창)
-    const SX0 = 404, SY0 = 60;
-    for (let y = 0; y < 16; y++) {
-      const hw = Math.round(17 * (1 - y / 16) ** 1.3 + (hash(y, 3, 2) * 2 | 0));
-      for (let x = -hw; x <= hw; x++) put(SX0 + x, SY0 + y, y === 0 ? [88, 82, 112] : x > hw * 0.4 ? [26, 23, 38] : [40, 36, 56]);
-    }
-    const tower = (x0, top, w) => { for (let y = top; y < SY0; y++) for (let x = 0; x < w; x++) put(x0 + x, y, x === 0 ? [92, 86, 118] : [44, 40, 60]); for (let k = 0; k < 6; k++) for (let x = Math.floor(k / 2); x < w - Math.floor(k / 2); x++) put(x0 + x, top - 6 + k, [60, 56, 80]); };
-    tower(SX0 - 3, SY0 - 22, 7); tower(SX0 - 12, SY0 - 10, 4); tower(SX0 + 8, SY0 - 13, 4);
-    for (const [x, y] of [[SX0, SY0 - 18], [SX0, SY0 - 12], [SX0 - 11, SY0 - 6], [SX0 + 9, SY0 - 8], [SX0 + 1, SY0 - 5]]) put(x, y, [120, 220, 255]);
-
-    // 갑판 아래로 깔린 구름 바다
-    for (let y = HOR; y < H; y++) for (let x = 0; x < W; x++) {
-      const v = (y - HOR) / (H - HOR);
-      const n = fbm(x / (40 - v * 18), (y - HOR) / (6 + v * 10), 4, 21);
-      const base = [mixc([46, 38, 76], [24, 20, 44], v), mixc([70, 60, 106], [38, 32, 64], v), mixc([110, 98, 150], [62, 54, 96], v)];
-      const f = clamp((n - 0.3) * 2.4) * 2, i = Math.floor(f);
-      let c = base[Math.min(2, i + (dith(x, y, f - i) ? 1 : 0))];
-      if (y < HOR + 2) c = mixc(c, [120, 104, 160], 0.45);
-      put(x, y, c);
-    }
-
-    // 체스판 갑판
-    const L = rgb(T.sqL), D = rgb(T.sqD), FOGC = [50, 44, 80];
-    const TS = 0.388;
-    for (let y = Math.ceil(sy(Z_END)); y < H; y++) {
-      const z = F / (y + 0.5 - HOR);
-      for (let x = 0; x < W; x++) {
-        const wx = (x + 0.5 - CX) * z / F;
-        if (Math.abs(wx) > WD) continue;
-        const odd = (Math.floor(wx / TS + 100) + Math.floor(z / TS)) & 1;
-        let c = odd ? L : D;
-        // 칸 사이 줄눈
-        const gx = Math.abs(((wx / TS) % 1 + 1) % 1 - 0.5) > 0.47, gz = Math.abs(((z / TS) % 1 + 1) % 1 - 0.5) > 0.47 - z * 0.004;
-        if (gx || gz) c = mixc(c, INK, 0.45);
-        // 대리석 결
-        if (hash(Math.floor(wx * 60), Math.floor(z * 40), 5) < 0.06) c = mixc(c, [200, 196, 220], odd ? 0.12 : 0.05);
-        // 멀수록 안개 색으로
-        const fk = clamp((z - 2.2) / (Z_END - 2.2)) * 0.75;
-        c = dith(x, y, fk) ? mixc(c, FOGC, 0.55) : c;
-        // 가운데 유도로: 조금 밝은 띠
-        if (Math.abs(wx) < 0.36 && Math.abs(wx) > 0.3) c = mixc(c, INK, 0.5);
-        put(x, y, c);
-      }
-    }
-    // 갑판 가장자리 돌 테두리
-    for (let y = Math.ceil(sy(Z_END)); y < H; y++) {
-      const z = F / (y + 0.5 - HOR);
-      for (const s of [-1, 1]) {
-        const x0 = sx(s * WD, z), w = Math.max(1, 0.06 * F / z);
-        for (let k = 0; k < w; k++) put(x0 + (s < 0 ? -k : k), y, k === 0 ? rgb(T.rail[0]) : rgb(T.rail[2]));
-      }
-    }
-
-    // 발사대: 팔각 석조 단 (갑판 끝)
-    const PADY = Math.round(sy(Z_END)) - 1, R = rgb(T.rail[0]), Rm = rgb(T.rail[1]), Rd = rgb(T.rail[2]);
-    for (let y = PADY - 8; y <= PADY + 4; y++) {
-      const top = y <= PADY;
-      const dy = top ? (y - (PADY - 4)) / 4 : 0;
-      const hw = top ? Math.round(44 - Math.max(0, Math.abs(dy) - 0.4) * 22) : 44 - (y - PADY);
-      for (let x = -hw; x <= hw; x++) {
-        let c = top ? (Math.abs(x) > hw - 1 || y === PADY - 8 ? INK : y < PADY - 5 ? R : Rm) : (y === PADY + 4 || Math.abs(x) === hw ? INK : Rd);
-        if (!top && y === PADY + 2 && x % 8 === 0) c = [90, 210, 255];
-        put(CX + x, y, c);
-      }
-    }
-
-    // 로켓: 고딕 대성당 첨탑을 세운 모양. 아래 → 위로
-    //   기단(넓은 몸통 + 바깥 버팀벽 기둥과 공중 버팀벽) → 1단(첨두창 둘 + 박공) → 2단(장미창 + 박공)
-    //   → 3단 팔각 등탑(투각 첨두창 셋) → 크로켓이 줄지은 투각 첨탑 → 십자 꼭대기 장식
-    //   단마다 처마 띠와 모서리 작은 첨탑. 빛은 왼쪽 위.
-    const RK = T.rocket.map(rgb), BASE = PADY - 6, GLOW = [96, 206, 246], GLOW2 = [200, 246, 255], VOID = [30, 40, 62];
-    const shadeAt = (x, y, nx) => { const f = clamp(1.4 + nx * 2.4, 0, RK.length - 1); const i = Math.floor(f); return RK[Math.min(RK.length - 1, i + (dith(x + 7, y, f - i) ? 1 : 0))]; };
-    const col = (y0, y1, hwAt) => {   // 가운데 기둥 하나를 위아래로 채운다
-      for (let y = y0; y <= y1; y++) {
-        const hw = hwAt(y), r = Math.round(hw);
-        for (let x = -r - 1; x <= r + 1; x++) put(CX + x, y, Math.abs(x) > r ? INK : shadeAt(x, y, x / Math.max(1, hw)));
-      }
-    };
-    const box = (x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, x === x0 || x === x1 || y === y0 ? INK : shadeAt(x, y, ((x - x0) / Math.max(1, x1 - x0)) * 2 - 1)); };
-    const pinnacle = (x, top, base, w = 1) => {   // 작은 첨탑: 꼭지 → 크로켓 달린 뿔 → 몸
-      const L = Math.max(4, Math.round((base - top) * 0.55));
-      for (let y = top; y <= base; y++) {
-        const hw = y < top + L ? Math.floor((y - top) / L * (w + 1)) : w;
-        for (let i = -hw - 1; i <= hw + 1; i++) put(x + i, y, Math.abs(i) > hw ? INK : i < 0 ? RK[0] : i === 0 ? RK[1] : RK[3]);
-        if (y > top + 2 && y < top + L && (y - top) % 3 === 0) { put(x - hw - 2, y, RK[1]); put(x + hw + 2, y + 1, RK[3]); }
-      }
-      put(x, top - 1, RK[0]); put(x, top - 2, INK);
-    };
-    const cornice = (y, hw) => {   // 처마 띠 + 난간 구멍
-      for (let x = -hw - 2; x <= hw + 2; x++) {
-        const edge = Math.abs(x) === hw + 2;
-        put(CX + x, y - 1, INK); put(CX + x, y, edge ? INK : x < 0 ? RK[0] : RK[2]); put(CX + x, y + 1, edge ? INK : (x & 1) ? RK[4] : RK[2]); put(CX + x, y + 2, INK);
-      }
-    };
-    const lancet = (cx, y0, y1, w, fill = GLOW) => {   // 첨두창: 위가 뾰족, 가운데 멀리언
-      for (let y = y0; y <= y1; y++) {
-        const t = y - y0, hw = t < w ? Math.floor(t * w / w / 1.2) : w;
-        for (let x = -hw - 1; x <= hw + 1; x++) {
-          const edge = Math.abs(x) > hw || y === y1;
-          put(cx + x, y, edge ? INK : x === 0 && w >= 2 && t > w ? RK[4] : (t < 3 ? GLOW2 : fill));
-        }
-      }
-    };
-    const gable = (cx, baseY, hw, h) => {   // 박공(뾰족 삼각 지붕) + 크로켓 + 꼭대기 장식
-      for (let j = 0; j <= h; j++) {
-        const w = Math.round(hw * (1 - j / h)), y = baseY - j;
-        for (const s of [-1, 1]) { put(cx + s * w, y, INK); put(cx + s * (w - 1), y, s < 0 ? RK[0] : RK[2]); }
-        if (j % 3 === 1 && w > 1) { put(cx - w - 1, y, RK[1]); put(cx + w + 1, y, RK[3]); }
-      }
-      put(cx, baseY - h - 1, RK[0]); put(cx, baseY - h - 2, RK[0]); put(cx - 1, baseY - h - 1, INK); put(cx + 1, baseY - h - 1, INK);
-    };
-
-    // 공중 버팀벽 + 바깥 기둥 (몸통 뒤)
-    for (const s of [-1, 1]) {
-      const px = CX + s * 30;
-      box(px - 3, px + 3, 124, BASE);                                  // 바깥 버팀벽 기둥
-      for (let y = 128; y < BASE - 2; y += 7) put(px + (s < 0 ? -1 : 1), y, INK);
-      pinnacle(px, 100, 124, 2);
-      // 공중 버팀벽: 기둥 꼭대기에서 몸통으로 비스듬히, 아래는 뾰족 아치로 뚫린다
-      for (let k = 0; k <= 16; k++) {
-        const x = px - s * k, yTop = Math.round(122 - k * 1.3);
-        for (let j = 0; j < 6; j++) put(x, yTop + j, j === 0 || j === 5 ? INK : j === 1 ? (s < 0 ? RK[0] : RK[2]) : s < 0 ? RK[1] : RK[3]);
-        if (k % 4 === 2) { put(x, yTop - 1, s < 0 ? RK[0] : RK[2]); put(x, yTop - 2, INK); }   // 버팀벽 등 위 크로켓
-      }
-      // 아래 지느러미: 몸통에서 바깥 기둥 발까지, 뾰족 아치 두 개로 뚫린 판
-      for (let y = 128; y <= BASE; y++) {
-        const out = 14 + (y - 128) / (BASE - 128) * 13;
-        for (let x = 15; x <= out; x++) {
-          const ax = x - 15, ay = y - 128;
-          const arch = (ax > 1 && ax < 6 && ay > 6 + Math.abs(ax - 3.5) * 1.2 && y < BASE - 2) || (ax > 7 && ax < 11 && ay > 10 + Math.abs(ax - 9) * 1.2 && y < BASE - 2);
-          if (arch) continue;
-          put(CX + s * x, y, x >= out - 1 || y === BASE ? INK : s < 0 ? RK[2] : RK[4]);
-        }
-      }
-      box(CX + s * 20 - 2, CX + s * 20 + 2, 132, BASE);                // 안쪽 낮은 기둥
-      pinnacle(CX + s * 20, 120, 132, 1);
-    }
-    // 기단 (넓은 몸통)
-    col(118, BASE, () => 14);
-    for (const xo of [-9, -3, 3, 9]) lancet(CX + xo, 126, 144, 1, [60, 150, 200]);
-    cornice(117, 14);
-    // 1단
-    col(92, 116, () => 12);
-    lancet(CX - 5, 99, 114, 2); lancet(CX + 5, 99, 114, 2);
-    gable(CX - 5, 99, 4, 6); gable(CX + 5, 99, 4, 6);
-    cornice(91, 12);
-    for (const s of [-1, 1]) pinnacle(CX + s * 14, 78, 92, 1);
-    // 2단: 장미창 + 큰 박공
-    col(66, 90, () => 10.5);
-    for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) {
-      const d = Math.hypot(x, y);
-      if (d > 7.2) continue;
-      const a = Math.atan2(y, x), petal = Math.cos(a * 6) * 0.5 + 0.5;
-      const c = d > 6.3 ? INK : d < 1.4 ? GLOW2 : (d > 2.2 && d < 2.9) || (Math.abs(Math.sin(a * 6)) < 0.25 && d > 2.9) ? [44, 62, 92] : d > 4.6 + petal * 1.2 ? RK[3] : petal > 0.5 ? GLOW : [70, 160, 210];
-      put(CX + x, 80 + y, c);
-    }
-    gable(CX, 72, 9, 9);
-    cornice(65, 10);
-    for (const s of [-1, 1]) pinnacle(CX + s * 12, 52, 66, 1);
-    // 3단 팔각 등탑: 투각 첨두창 셋
-    col(46, 64, () => 8);
-    for (const xo of [-4, 0, 4]) lancet(CX + xo, 50, 62, 1, VOID.map((v, i) => Math.round(v * 0.4 + GLOW[i] * 0.6)));
-    for (const xo of [-4, 0, 4]) gable(CX + xo, 50, 2, 3);
-    cornice(45, 8);
-    for (const s of [-1, 1]) pinnacle(CX + s * 9, 32, 46, 0);
-    // 투각 첨탑: 크로켓 줄 + 가로 띠 + 작은 빛 구멍
-    col(12, 44, y => 8 * Math.pow((y - 12) / 32, 1.25));
-    for (let y = 14; y < 44; y++) {
-      const hw = Math.round(8 * Math.pow((y - 12) / 32, 1.25));
-      if (y % 4 === 0 && hw > 0) { put(CX - hw - 2, y, RK[0]); put(CX - hw - 3, y, INK); put(CX + hw + 2, y + 1, RK[3]); put(CX + hw + 3, y + 1, INK); }
-      if (y % 8 === 4 && hw > 1) for (let x = -hw; x <= hw; x++) put(CX + x, y, INK);
-      if (y % 8 === 0 && hw > 2) { put(CX - 1, y + 1, GLOW); put(CX + 1, y + 1, [60, 150, 200]); }
-    }
-    // 꼭대기 십자 장식
-    for (let y = 3; y < 12; y++) put(CX, y, y < 5 ? GLOW2 : RK[1]);
-    for (let x = -2; x <= 2; x++) put(CX + x, 6, x < 0 ? RK[0] : RK[2]);
-    put(CX - 3, 6, INK); put(CX + 3, 6, INK); put(CX, 2, INK);
-    // 분사구 셋
-    for (const xo of [-8, 0, 8]) for (let y = BASE + 1; y <= BASE + 4; y++) for (let x = -2 - (y - BASE) / 2; x <= 2 + (y - BASE) / 2; x++) put(CX + xo + x, y, Math.abs(x) >= 2 + (y - BASE) / 2 - 0.6 ? INK : [40, 38, 52]);
-
-    // 정비 탑(오른쪽): 격자 기둥 + 로켓으로 뻗은 팔
-    const GX = 284, GT = 30;
-    for (let y = GT; y <= PADY; y++) {
-      for (const x of [GX, GX + 12]) { put(x, y, [70, 66, 90]); put(x + 1, y, [34, 32, 46]); }
-      const seg = (y - GT) % 12;
-      put(GX + 1 + seg, y, [56, 52, 74]); put(GX + 12 - seg, y, [40, 38, 54]);
-    }
-    for (let x = GX - 2; x <= GX + 14; x++) { put(x, GT - 1, INK); put(x, GT, [90, 86, 112]); }
-    for (const ay of [60, 108]) for (let x = CX + 15; x < GX; x++) { put(x, ay, [80, 76, 100]); put(x, ay + 1, [34, 32, 46]); if (x % 4 === 0) put(x, ay + 2, [34, 32, 46]); }
-
-    // 난간: 기둥 + 작은 첨탑 + 위·아래 가로대 + 촘촘한 동자
-    const rail = (z, s) => [sx(s * WD, z), sy(z), F / z];
-    for (const s of [-1, 1]) {
-      for (let z = POSTS[0]; z < Z_END; z += 0.1) {
-        const [x, y, k] = rail(z, s), h = 0.2 * k;
-        for (let j = 1; j < h; j++) put(x, y - j, j < 2 ? Rd : Rm);
-      }
-      for (let i = 0; i < POSTS.length - 1; i++) {
-        const [x0, y0, k0] = rail(POSTS[i], s), [x1, y1, k1] = rail(POSTS[i + 1], s);
-        const n = Math.ceil(Math.abs(x1 - x0)) + 1;
-        for (let j = 0; j <= n; j++) {
-          const u = j / n, x = x0 + (x1 - x0) * u, k = k0 + (k1 - k0) * u, yb = y0 + (y1 - y0) * u;
-          put(x, yb - 0.24 * k, R); put(x, yb - 0.24 * k + 1, Rd);
-        }
-      }
-      for (const z of POSTS) {
-        const [x, y, k] = rail(z, s), w = Math.max(1, Math.round(0.07 * k)), h = Math.round(0.3 * k), sp = Math.round(0.14 * k);
-        for (let j = 0; j < h; j++) for (let i = -w; i <= w; i++) put(x + i, y - j, Math.abs(i) === w ? INK : i < 0 ? R : Rm);
-        for (let j = 0; j < sp; j++) { const hw = Math.round(w * (1 - j / sp)); for (let i = -hw; i <= hw; i++) put(x + i, y - h - j, Math.abs(i) === hw ? INK : i < 0 ? R : Rm); }
-      }
-    }
-    return buf;
-  }
 
   // ---------------- 나이트 파츠 ----------------
   async function loadKnight() {
@@ -660,13 +668,13 @@ export function createBoarding(canvas, { theme = 'white', zoom = 2, getState = (
     ctx.drawImage(low, 0, 0, W * Z, H * Z);
   }
 
-  bg = bake();
+  bg = bakeDeck(theme);
   const ready = loadKnight().catch(err => console.warn('boarding: knight parts', err));
   raf = requestAnimationFrame(frame);
   return {
     ready,
     size: () => [W, H],
-    setTheme(t) { if (t === theme || !THEME[t]) return; theme = t; bg = bake(); knight = null; loadKnight(); },
+    setTheme(t) { if (t === theme || !THEME[t]) return; theme = t; bg = bakeDeck(theme); knight = null; loadKnight(); },
     destroy() { cancelAnimationFrame(raf); },
   };
 }

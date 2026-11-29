@@ -15,12 +15,12 @@ export const STEP = Object.freeze({
 export const CHOICES = Object.freeze(['queen', 'rook', 'bishop', 'knight']);
 export const LOCKED = Object.freeze({ king: '킹은 승급으로 오를 수 없는 자리입니다.' });
 
-// 컷씬 장면(지금은 글자만). ms 는 자동으로 넘어가기까지의 시간.
+// 로켓 비행 컷씬 장면. 그림은 rocket-flight.js 가 id 로 고른다. ms 는 자동으로 넘어가기까지의 시간.
 export const CUTSCENE = Object.freeze([
-  { id: 'ignite', ms: 1800, title: '점화', text: '승급소 로켓의 엔진이 깨어납니다.' },
-  { id: 'liftoff', ms: 1800, title: '이륙', text: '발사대를 떠나 행성 표면이 멀어집니다.' },
-  { id: 'orbit', ms: 2000, title: '궤도 진입', text: '구름 바다 위, 떠 있는 승급 타워가 보입니다.' },
-  { id: 'dock', ms: 1800, title: '도킹', text: '승급소 계류탑에 로켓이 닿았습니다.' },
+  { id: 'ignite', ms: 2600, title: '점화', text: '승급소 로켓의 엔진이 깨어납니다.' },
+  { id: 'liftoff', ms: 2800, title: '이륙', text: '발사대를 떠나 행성 표면이 멀어집니다.' },
+  { id: 'orbit', ms: 3200, title: '궤도 진입', text: '구름 바다 위, 떠 있는 승급 타워가 보입니다.' },
+  { id: 'dock', ms: 5200, title: '도킹', text: '승급소 계류탑에 로켓이 닿았습니다.' },
 ]);
 
 // 계급을 정한 뒤 변화하러 들어가는 컷씬(지금은 글자만). 고른 계급에 따라 글이 바뀐다.

@@ -1,14 +1,21 @@
 // 승급소 화면: 로켓 컷씬 → 도착 → 비숍과 계급 고르기 → 확인 → 귀환.
 // 흐름 판단은 promotion.js 가 하고, 여기서는 버튼·글자·키보드만 다룬다.
-// 비주얼은 아직 자리만 있다(컷씬은 글자 장면, 승급소 풍경은 폰 수조 예정 자리).
+// 로켓 비행 컷씬은 rocket-flight.js 가 그린다. 변화 컷씬과 승급소 풍경(폰 수조 예정)은 아직 자리만 있다.
 import { RANK_KO, RANK_EN, RULE_TEXT } from './rules.js';
 import { createPromotion, CHOICES, LOCKED, STEP, BISHOP, sceneList } from './promotion.js';
+import { createRocketFlight } from './rocket-flight.js';
+import { W as FW, H as FH } from './boarding.js';
 
 export function createPromotionScreen({ sfx }) {
   const root = document.querySelector('#promotion');
   const $ = s => root.querySelector(s);
   const lineEl = $('#pr-line'), errEl = $('#pr-error'), list = $('#pr-choices');
   const cutTitle = $('#pr-cut-title'), cutText = $('#pr-cut-text'), cutSteps = $('#pr-cut-steps');
+  // 로켓 비행 도트 컷씬: 탑승장처럼 화면을 빈틈없이 덮는 정수 배율 (가운데 정렬, 넘치는 부분은 잘린다)
+  const flightCv = Object.assign(document.createElement('canvas'), { className: 'pr-flight' });
+  $('.pr-cut').prepend(flightCv);
+  const flightZoom = () => Math.max(1, Math.ceil(Math.max(innerWidth / FW, innerHeight / FH)));
+  let flight = null;
 
   let flow = null, resolve = null, timers = [], typing = null, from = 'pawn';
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
@@ -53,6 +60,11 @@ export function createPromotionScreen({ sfx }) {
     if (s.error) sfx.deny();
     if (same) return;          // 같은 단계 안의 변화(잘못 고른 경우 등)는 안내문만 바꾼다
     root.classList.toggle('transforming', s.step === STEP.TRANSFORM);
+    root.classList.toggle('flying', s.step === STEP.CUTSCENE);
+    if (s.step === STEP.CUTSCENE) {
+      flight ??= createRocketFlight(flightCv, { theme: 'white', zoom: flightZoom, isActive: () => !root.hidden });
+      flight.play(s.sceneInfo.id);
+    } else flight?.stop();
     if (s.step === STEP.CUTSCENE || s.step === STEP.TRANSFORM) {
       setCutKind(s.step, s.choice);
       const sc = s.sceneInfo;
@@ -110,7 +122,7 @@ export function createPromotionScreen({ sfx }) {
     r?.(v);
   }
 
-  function hide() { clear(); root.hidden = true; root.dataset.step = 'idle'; flow = null; }
+  function hide() { clear(); flight?.stop(); root.classList.remove('flying'); root.hidden = true; root.dataset.step = 'idle'; flow = null; }
 
   // ---------- 버튼 ----------
   $('#pr-skip').addEventListener('click', () => flow?.skip());
