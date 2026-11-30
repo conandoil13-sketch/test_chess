@@ -41,7 +41,7 @@ python3 -m http.server 8123
 | 파일 | 역할 |
 | --- | --- |
 | `js/world.js` | 지형·성벽·건물 생성, 빛 효과 |
-| `js/sprites.js` | 체시언 맵 도트 스프라이트(폰·나이트·비숍·룩·퀸은 `assets/sprites/<계급>/<계급>_map_<색>.png`, 킹은 아직 코드로 그린 임시 마커), 우주선, 승급소(첨탑·광장·도킹 탑·사이프러스·구름·절벽). 첨탑 칸 배치는 `js/tower-grid.js`에서 가져옴 |
+| `js/sprites.js` | 체시언 맵 도트 스프라이트(폰·나이트·비숍·룩·퀸은 `assets/sprites/<계급>/<계급>_map_<색>.png`. 킹은 맵에 나오지 않음), 우주선, 승급소(첨탑·광장·도킹 탑·사이프러스·구름·절벽). 첨탑 칸 배치는 `js/tower-grid.js`에서 가져옴 |
 | `js/main.js` | 카메라, 입력, HUD, 전체 흐름 |
 | `js/inspection.js` | 이동관리국 장면과 카메라 연결 |
 | `js/tiles.js` | 체스판 전환 |
