@@ -12,6 +12,7 @@ import { createSpace } from './space.js';
 import { createStations } from './station.js';
 import { createNave } from './nave.js';
 import { startIdleReset } from './idle.js';
+import { planResidentMoves } from './resident-moves.js';
 
 const TILT = 42;
 const COS = Math.cos((TILT * Math.PI) / 180);
@@ -198,6 +199,7 @@ async function submit() {
   updateMe();
   focusCell(state.pos);
   cam.x = camT.x; cam.y = camT.y;
+  if (result === true || result === false) moveResidents(result ? t : null);
   await tiles.uncover();
   if (result === true) {
     state.mode = 'moving';
@@ -212,6 +214,23 @@ async function submit() {
   setStep(0);
   state.mode = 'explore';
   if (result === true && atWorldEnd()) offerTower();
+}
+
+// 심사를 받는 동안 주민 몇몇도 자기 계급의 규칙대로 자리를 옮긴다 (화면이 가려진 사이에)
+function moveResidents(dest) {
+  const moves = planResidentMoves(residents, {
+    N, occupancy, avoid: [state.pos, dest],
+    blocked: (x, y) => world.cells[y][x].b === 'lake',
+  });
+  for (const { r, to } of moves) {
+    const from = r.y * N + r.x, k = to.y * N + to.x;
+    occupancy.set(from, occupancy.get(from) - 1);
+    const n = occupancy.get(k) || 0;
+    occupancy.set(k, n + 1);
+    r.x = to.x; r.y = to.y;
+    const [sx, sy] = SLOTS[(n + Math.floor(Math.random() * 6)) % SLOTS.length];
+    placeAt(r.el, to.x + sx, to.y + sy);
+  }
 }
 
 // ---------- 세계의 끝 → 승급소 탑승장 ----------
@@ -533,12 +552,13 @@ async function boot() {
     const key = y * N + x;
     const n = occupancy.get(key) || 0;
     if (n >= 4) continue;
-    const el = makePiece(ranks[Math.floor(r() * ranks.length)], r() < 0.5 ? 'white' : 'black', 'resident');
+    const rank = ranks[Math.floor(r() * ranks.length)], color = r() < 0.5 ? 'white' : 'black';
+    const el = makePiece(rank, color, 'resident');
     const [sx, sy] = SLOTS[(n + Math.floor(r() * 6)) % SLOTS.length];
     placeAt(el, x + sx, y + sy);
     el.style.setProperty('--d', (-r() * 2.4).toFixed(2) + 's');
     els.pieces.append(el);
-    residents.push(el);
+    residents.push({ el, rank, color, x, y });
     occupancy.set(key, n + 1);
   }
   els.pieces.append(me);
