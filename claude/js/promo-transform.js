@@ -5,11 +5,11 @@
 //   forge    새 계급의 조각이 흰 실루엣으로 사방에서 날아와 맞춰지고, 화면이 하얗게 터진다
 //   awaken   빛이 걷히면 유리와 물은 사라지고, 받침 위에 새 계급이 서서 눈을 뜬다
 //   done     승급 뒤: 새 계급이 받침 위에서 숨을 쉰다
-// 퀸은 아직 큰 도트가 없어 지도용 작은 스프라이트를 정수배로 키워 쓴다.
+// 모든 계급이 전신 파츠를 쓴다. 파츠가 없는 계급은 지도용 작은 스프라이트를 정수배로 키워 쓴다.
 import { spriteURL } from './sprites.js';
 
 const SPR = new URL('../assets/sprites/', import.meta.url);
-const SOURCES = { pawn: 'pawn/full', knight: 'knight/full', bishop: 'bishop/full', rook: 'rook/full' };
+const SOURCES = { pawn: 'pawn/full', knight: 'knight/full', bishop: 'bishop/full', rook: 'rook/full', queen: 'queen/full' };
 // pawn-tank.js 의 수조 치수와 같다
 const LW = 184, IN = { x0: 14, x1: 169, y0: 24, y1: 217, surf: 31 }, BASE_Y = IN.y1 + 1, CX = LW / 2;
 export const DUR = { enter: 2.4, dissolve: 2.4, forge: 2.6, awaken: 2.4 };

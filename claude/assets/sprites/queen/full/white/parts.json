@@ -1,0 +1,43 @@
+{
+ "w": 169,
+ "h": 212,
+ "layers": [
+  "base",
+  "torso",
+  "arm",
+  "head"
+ ],
+ "breath": {
+  "cycle": 4.6,
+  "parts": {
+   "base": {
+    "amp": 0,
+    "delay": 0
+   },
+   "torso": {
+    "amp": 1.0,
+    "delay": 0.0
+   },
+   "arm": {
+    "amp": 1.2,
+    "delay": 0.07
+   },
+   "head": {
+    "amp": 1.6,
+    "delay": 0.1
+   }
+  }
+ },
+ "eyes": [
+  [
+   82,
+   24
+  ],
+  [
+   86,
+   24
+  ]
+ ],
+ "vents": [],
+ "eyeColor": "#2ee6ff"
+}
