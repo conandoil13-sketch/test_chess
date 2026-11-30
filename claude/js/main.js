@@ -11,6 +11,7 @@ import { rng } from './noise.js';
 import { createSpace } from './space.js';
 import { createStations } from './station.js';
 import { createNave } from './nave.js';
+import { startIdleReset } from './idle.js';
 
 const TILT = 42;
 const COS = Math.cos((TILT * Math.PI) / 180);
@@ -571,3 +572,9 @@ async function boot() {
   }, { once: true });
 }
 boot();
+
+// 오래 조작이 없으면 계급을 폰으로 되돌리고 부팅 화면부터 다시 시작한다
+startIdleReset({
+  isHome: () => state.mode === 'boot',
+  reset: () => { try { localStorage.removeItem('cbc-rank'); } catch {} location.reload(); },
+});
