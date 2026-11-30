@@ -12,7 +12,7 @@ import { createSpace } from './space.js';
 import { createStations } from './station.js';
 import { createNave } from './nave.js';
 import { startIdleReset } from './idle.js';
-import { planResidentMoves } from './resident-moves.js';
+import { planResidentMoves, pickPursuers, planChase, CHASE_AFTER, CHASE_ESCAPE, RING_START, RING_MIN } from './resident-moves.js';
 
 const TILT = 42;
 const COS = Math.cos((TILT * Math.PI) / 180);
@@ -203,15 +203,15 @@ async function submit() {
   updateMe();
   focusCell(state.pos);
   cam.x = camT.x; cam.y = camT.y;
-  if (result === true || result === false) moveResidents(result ? t : null);
+  const note = result === true || result === false ? moveResidents(result ? t : null) : '';
   await tiles.uncover();
   if (result === true) {
     state.mode = 'moving';
     await hopTo(t);
-    setStatus(`통행 허가 — (${t.x + 1}, ${t.y + 1}) ${cellLabel(world, t.x, t.y)}에 도착했습니다.`, 'ok');
+    setStatus(`통행 허가 — (${t.x + 1}, ${t.y + 1}) ${cellLabel(world, t.x, t.y)}에 도착했습니다.${note}`, 'ok');
   } else if (result === false) {
     me.classList.remove('denied'); void me.offsetWidth; me.classList.add('denied');
-    setStatus('통행 불가 — 현재 위치에 남았습니다.', 'bad');
+    setStatus(`통행 불가 — 현재 위치에 남았습니다.${note}`, 'bad');
   } else {
     setStatus('신청을 취소했습니다.');
   }
@@ -221,11 +221,39 @@ async function submit() {
 }
 
 // 심사를 받는 동안 주민 몇몇도 자기 계급의 규칙대로 자리를 옮긴다 (화면이 가려진 사이에)
+// 거절이 CHASE_AFTER번 쌓이면 흑색 룩·비숍·나이트가 쫓아오기 시작하고, 연속 승인 CHASE_ESCAPE번이면 흩어진다.
+// 돌려주는 문장은 상태줄 끝에 붙는다.
+const chase = { denials: 0, streak: 0, ring: RING_START, pursuers: [] };
 function moveResidents(dest) {
-  const moves = planResidentMoves(residents, {
-    N, occupancy, avoid: [state.pos, dest],
-    blocked: (x, y) => world.cells[y][x].b === 'lake',
-  });
+  const blocked = (x, y) => world.cells[y][x].b === 'lake';
+  const target = dest || state.pos;
+  let note = '';
+  if (dest) chase.streak++; else { chase.denials++; chase.streak = 0; }
+  if (chase.pursuers.length && chase.streak >= CHASE_ESCAPE) {
+    for (const r of chase.pursuers) r.el.classList.remove('pursuer');
+    chase.pursuers = []; chase.denials = 0;
+    note = ' 쫓아오던 말들이 흩어졌습니다.';
+  } else if (!chase.pursuers.length && chase.denials >= CHASE_AFTER) {
+    chase.pursuers = pickPursuers(residents, target, 'black');
+    chase.ring = RING_START;
+    for (const r of chase.pursuers) r.el.classList.add('pursuer');
+    if (chase.pursuers.length) {
+      const names = chase.pursuers.map(r => RANK_KO[r.rank]).join('·');
+      const jong = (names.charCodeAt(names.length - 1) - 0xac00) % 28;
+      note = ` 흑색 ${names}${jong ? '이' : '가'} 당신을 쫓기 시작했습니다.`;
+    }
+  } else if (chase.pursuers.length) {
+    note = dest ? ' 쫓아오던 말들이 뒤따라옵니다.' : ' 쫓아오던 말들이 한 걸음 더 다가왔습니다.';
+  }
+  const calm = residents.filter(r => !chase.pursuers.includes(r));
+  apply(planResidentMoves(calm, { N, occupancy, blocked, avoid: [state.pos, dest] }));
+  if (chase.pursuers.length) {
+    apply(planChase(chase.pursuers, { N, occupancy, blocked, target, ring: chase.ring, avoid: [state.pos] }));
+    chase.ring = Math.max(RING_MIN, chase.ring - 1);
+  }
+  return note;
+}
+function apply(moves) {
   for (const { r, to } of moves) {
     const from = r.y * N + r.x, k = to.y * N + to.x;
     occupancy.set(from, occupancy.get(from) - 1);

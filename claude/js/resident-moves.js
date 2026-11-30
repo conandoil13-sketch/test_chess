@@ -47,3 +47,54 @@ export function planResidentMoves(residents, { N, blocked, occupancy, avoid = []
   }
   return moves;
 }
+
+// ---------- 추적: 거절이 쌓이면 반대 색 룩·비숍·나이트가 쫓아온다 ----------
+// 잡지는 않는다. 매번 한 수씩 다가오되 내 칸에는 들어오지 않고, 포위 반경(ring)보다 안쪽으로는 오지 않는다.
+export const CHASE_AFTER = 3;        // 누적 거절이 이만큼이면 추적이 시작된다
+export const CHASE_RANKS = ['rook', 'bishop', 'knight'];
+export const CHASE_ESCAPE = 3;       // 연속 승인이 이만큼이면 추적자들이 흩어진다
+export const RING_START = 3, RING_MIN = 1;
+
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+// 계급마다 나에게서 가장 가까운 반대 색 주민 하나씩
+export function pickPursuers(residents, target, color) {
+  const out = [];
+  for (const rank of CHASE_RANKS) {
+    let best = null;
+    for (const r of residents)
+      if (r.rank === rank && r.color === color && (!best || cheb(r, target) < cheb(best, target))) best = r;
+    if (best) out.push(best);
+  }
+  return out;
+}
+
+// 추적자마다 규칙에 맞는 한 수. 반경에 가장 가까워지는 칸들 중 하나를 고르고, 이미 반경이면 그 둘레를 맴돈다.
+export function planChase(pursuers, { N, blocked, occupancy, target, ring, avoid = [], rnd = Math.random }) {
+  const count = new Map(occupancy);
+  const off = new Set([target, ...avoid].filter(Boolean).map(p => p.y * N + p.x));
+  const moves = [];
+  for (const r of pursuers) {
+    const reach = r.rank === 'knight' ? 2 : SLIDE_MAX;
+    const now = cheb(r, target);
+    const opts = [];
+    for (let y = r.y - reach; y <= r.y + reach; y++) for (let x = r.x - reach; x <= r.x + reach; x++) {
+      if (x < 0 || y < 0 || x >= N || y >= N) continue;
+      const to = { x, y }, k = y * N + x;
+      if (off.has(k) || blocked(x, y) || (count.get(k) || 0) >= CELL_MAX) continue;
+      if (!canMove(r.rank, r, to) || !pathClear(r, to, blocked)) continue;
+      const d = cheb(to, target);
+      if (d < ring) continue;                       // 반경 안으로는 들어오지 않는다
+      if (d > Math.max(now, ring)) continue;        // 멀어지지는 않는다
+      opts.push({ to, score: d - ring });
+    }
+    if (!opts.length) continue;
+    const best = Math.min(...opts.map(o => o.score));
+    const pool = opts.filter(o => o.score <= best + (rnd() < 0.3 ? 1 : 0));   // 가끔 한 칸 덜 다가와서 사냥처럼 보이게
+    const { to } = pool[Math.floor(rnd() * pool.length)];
+    count.set(r.y * N + r.x, count.get(r.y * N + r.x) - 1);
+    count.set(to.y * N + to.x, (count.get(to.y * N + to.x) || 0) + 1);
+    moves.push({ r, to });
+  }
+  return moves;
+}

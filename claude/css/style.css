@@ -134,6 +134,10 @@ kbd { font: inherit; font-size: 11px; padding: 1px 5px; margin-right: 3px; borde
 .piece img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .resident img { animation: idle 2.4s steps(2) infinite; animation-delay: var(--d, 0s); }
 @keyframes idle { 50% { transform: translateY(-3px); } }
+/* 추적자: 붉은 눈빛과 발밑의 붉은 고리 */
+.resident.pursuer img { filter: drop-shadow(2px 0 0 #ff3b4a) drop-shadow(-2px 0 0 #ff3b4a) drop-shadow(0 -2px 0 #ff3b4a) drop-shadow(0 0 8px rgba(255,59,74,.7)); }
+.resident.pursuer .shadow { background: radial-gradient(closest-side, rgba(255,40,60,.75), rgba(255,40,60,.25) 70%, rgba(0,0,0,0)); animation: pursue 1.1s steps(2) infinite; }
+@keyframes pursue { 50% { opacity: .45; } }
 
 .me .stand { width: 60px; height: 90px; pointer-events: auto; cursor: pointer; }
 /* 룩(30×32 도트): 말은 2.4배, 내 말은 3배 */
