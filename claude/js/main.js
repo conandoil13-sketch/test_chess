@@ -15,6 +15,7 @@ import { createNave } from './nave.js';
 import { startIdleReset } from './idle.js';
 import { planResidentMoves, pickPursuers, planChase, CHASE_AFTER, CHASE_ESCAPE, EXILE_AFTER, ringFor } from './resident-moves.js';
 import { runStages, EXILE_STAGES, RETURN_STAGES } from './exile-scene.js';
+import { createWarship } from './warship.js';
 
 const TILT = 42;
 const COS = Math.cos((TILT * Math.PI) / 180);
@@ -261,10 +262,14 @@ function moveResidents(dest) {
 // ---------- 유배 ----------
 // 세 번째 거절이면 포위된 말이 서쪽 유배지 섬으로 끌려간다. 섬 위의 내 캐릭터를 누르면 원래 칸으로 돌아온다.
 // 연출 단계는 exile-scene.js에 있다.
+let warship = null;
 const sceneCtx = () => ({
   me, exile, pursuers: [...chase.pursuers], camT, sfx, setStatus,
+  ship: warship ||= createWarship({ parent: els.pieces }),
+  zoom0: camT.z, zoomTo: z => { camT.z = z; zoomBy(1); },
   home: { x: (state.pos.x + 0.5) * CELL, y: (state.pos.y + 0.55) * CELL },
   placeHome: () => { els.pieces.append(me); updateMe(); },
+  toPieces: (x, y, z) => { els.pieces.append(me); me.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`; },
 });
 async function sendToExile() {
   state.mode = 'moving';

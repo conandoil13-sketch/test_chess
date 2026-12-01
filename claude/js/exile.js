@@ -9,7 +9,7 @@ const K = 2.6;         // 빌보드 도트 배율 (승급소 첨탑과 같음)
 const toTex = v => v / 2 + TEX / 2;
 
 // 값: 1 돌, 3 철, 4 붉은 불빛, 5 녹, 6 어두운 안쪽
-const PRISON = {
+export const PRISON = {
   hi: '#8f8a97', base: '#5f5b68', shade: '#3a3743', m: '#4b4752', mHi: '#716b78', mDark: '#24212b',
   line: '#07060a', glow: '#ff6a4f', acc: ['#e7a07a', '#b0533a', '#5f2620'], dark: '#120d13', leaf: ['#4a5a3e', '#2e3a28', '#1a2118'],
 };
@@ -25,7 +25,8 @@ const GLOW = keyOf(...rgbOf(PRISON.glow));
 const LINE = keyOf(...rgbOf(PRISON.line));
 const HOT = rgbOf('#ffc58a');
 
-function detail(canvas, { brick = [6, 3], side = null, light = [1.12, 0.7], spill = 4 } = {}) {
+export function detail(canvas, { brick = [6, 3], side = null, light = [1.12, 0.7], spill = 4, pal = PRISON } = {}) {
+  const stone = pal === PRISON ? STONE : new Set([pal.hi, pal.base, pal.shade].map(c => keyOf(...rgbOf(c))));
   const W = canvas.width, H = canvas.height, ctx = canvas.getContext('2d');
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
   const at = (x, y) => (y * W + x) * 4;
@@ -50,7 +51,7 @@ function detail(canvas, { brick = [6, 3], side = null, light = [1.12, 0.7], spil
       continue;
     }
     let f = 1;
-    if (brick && STONE.has(k)) {
+    if (brick && stone.has(k)) {
       const [bw, bh] = brick, row = (y / bh) | 0, xo = x + (row & 1) * (bw >> 1);
       if (y % bh === bh - 1 || xo % bw === bw - 1) f *= 0.8;
       else f *= [1, 0.93, 1.05, 0.96, 1.02][(((xo / bw) | 0) * 7 + row * 13) % 5];
@@ -157,7 +158,7 @@ function drawFence(canvas, W = 40) {
 }
 
 // 7×H 쇠사슬
-function drawChain(canvas, H = 48) {
+export function drawChain(canvas, H = 48) {
   const W = 7;
   const { g, rect } = gridTools(W, H);
   for (let y = 1; y < H - 1; y += 6) { rect(2, y, 3, 1, 3); rect(2, y + 3, 3, 1, 3); rect(2, y, 1, 4, 3); rect(4, y, 1, 4, 3); rect(3, y + 4, 1, 2, 3); if ((y / 6 | 0) % 3 === 1) rect(2, y + 3, 1, 1, 5); }
@@ -364,7 +365,7 @@ export function createExile({ worldEl, CELL, SIZE }) {
   const frontFence = bbs.find(b => b.el.classList.contains('fence') && b.y > padY).el;
   return {
     // 착륙장의 월드 좌표 (카메라를 맞출 때)
-    padWorld: () => ({ x: st.x + padX, y: st.y + padY }),
+    padWorld: () => ({ x: st.x + padX, y: st.y + padY, z: st.z }),
     // 말을 섬 위 착륙장에 내려놓는다. 섬과 함께 떠다니고, 앞 울타리에 가려진다.
     dock(el) { el.style.transform = `translate(${padX}px, ${padY}px)`; g.insertBefore(el, frontFence); },
     alarm(on) { g.classList.toggle('alerted', on); },

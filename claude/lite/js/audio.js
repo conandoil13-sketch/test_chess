@@ -65,6 +65,11 @@ export const sfx = {
   deny: () => { tone(196, 0.32, { type: 'sawtooth', vol: 0.045 }); tone(185, 0.32, { type: 'sawtooth', vol: 0.045, at: 0.38 }); tone(196, 0.32, { type: 'sawtooth', vol: 0.045, at: 0.76 }); },
   hop: () => tone(600, 0.06, { to: 1100, vol: 0.02 }),
   land: () => noise(0.06, 0.12, 0, 500),
+  // 호송 전함: 낮게 울리는 경적, 엔진 굉음, 사슬 풀리는 소리, 걸쇠 잠기는 소리
+  horn: () => { tone(98, 0.9, { type: 'sawtooth', vol: 0.05, to: 82 }); tone(147, 0.9, { type: 'sawtooth', vol: 0.03, to: 123 }); },
+  rumble: () => { noise(1.6, 0.16, 0, 140); tone(46, 1.6, { type: 'sine', vol: 0.08 }); },
+  chain: () => { for (let i = 0; i < 7; i++) noise(0.04, 0.12, i * 0.09, 2400 - i * 120); },
+  clamp: () => { noise(0.1, 0.4, 0, 700); tone(120, 0.16, { type: 'square', vol: 0.06, to: 70 }); },
 };
 
 export function setSound(v) {
