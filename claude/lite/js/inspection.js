@@ -7,6 +7,7 @@ import { N } from './world.js';
 import { createNave } from './nave.js';
 import { createLanterns } from './lanterns.js';
 import { createTerminal } from './terminal.js';
+import { spriteURL } from './sprites.js';
 
 const coord = p => `(${p.x + 1}, ${p.y + 1})`;
 const vec = (a, b) => {
@@ -25,7 +26,7 @@ export function createInspection({ sfx }) {
   const lineEl = $('#officer-line'), state = $('#screen-state'), verdictEl = $('#screen-verdict');
   const banner = $('#banner'), inner = $('.insp-inner');
   // 홀 배경: 평소엔 하늘인 척하는 스테인드글라스, 판정에 따라 초록/빨강으로 켜진다
-  const hallState = () => root.classList.contains('denied') ? 'denied' : root.classList.contains('approved') ? 'approved' : root.classList.contains('scanning') ? 'scanning' : 'idle';
+  const hallState = () => root.classList.contains('approved') ? 'approved' : root.classList.contains('denied') || root.classList.contains('exile') ? 'denied' : root.classList.contains('scanning') ? 'scanning' : 'idle';
   let hall = null, lanterns = null;
   // 라이트: 3배 해상도, 30fps, 김 효과 끔
   // 홀 배경과 같은 도트 격자(화면 px/도트, 정수)
@@ -97,6 +98,7 @@ export function createInspection({ sfx }) {
   }
 
   function prepare(r) {
+    restoreTexts();
     req = r;
     root.dataset.mode = r.mode;
     root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live');
@@ -170,7 +172,7 @@ export function createInspection({ sfx }) {
   }
 
   function cancel() {
-    if (busy || !resolve) return;
+    if (busy || !resolve || root.classList.contains('approved')) return;
     finish(null);
   }
 
@@ -187,10 +189,135 @@ export function createInspection({ sfx }) {
 
   function hide() {
     root.hidden = true;
+    root.classList.remove('exile');
+    restoreTexts();
     hall?.stop();
     lanterns?.stop();
     root.classList.remove('scanning', 'approved', 'denied', 'done');
     inner.classList.remove('shake');
+  }
+
+  // ---------- 유배지 사면 심사 ----------
+  // 같은 심사 화면을 붉은 경보 상태로 쓴다: 창구에는 간수, 화면에는 규칙 확인 심문, 서류는 유배 판결문.
+  // 판결문에는 거절당한 신청이 죄목으로 찍히고, 내 계급이 갈 수 있는 칸을 맞히면 사면 도장이 찍힌다. 재범이면 두 문제.
+  const TEXT_SEL = ['.sign b', '.sign span', '.booth-tag', '.officer-line span', '.device-head span:first-child', '.device-note', '#cancel-btn', '.queue span', '.counter-front span',
+    '.paper header span', '.paper header b', '.paper footer span', '.paper-map p', ...[0, 1, 2, 3, 4].map(i => `.paper dl > div:nth-child(${i + 1}) dt`)];
+  const originals = TEXT_SEL.map(sel => [sel, $(sel)?.innerHTML]);
+  const setText = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
+  function restoreTexts() { if (root.classList.contains('exile')) return; for (const [sel, html] of originals) setText(sel, html); }
+  const quiz = $('#quiz');
+  const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
+  let trial = null;
+
+  function drawCharges(list) {
+    const cv = $('#p-map'), c = cv.getContext('2d'), k = cv.width / N;
+    c.fillStyle = '#d9d3c6'; c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = 'rgba(60,40,40,.16)';
+    for (let i = 0; i <= N; i++) { c.fillRect(i * k, 0, 1, cv.height); c.fillRect(0, i * k, cv.width, 1); }
+    c.strokeStyle = '#8e1f25'; c.lineWidth = 2;
+    for (const { from, to } of list) {
+      c.setLineDash([4, 3]); c.beginPath(); c.moveTo((from.x + 0.5) * k, (from.y + 0.5) * k); c.lineTo((to.x + 0.5) * k, (to.y + 0.5) * k); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#2b241a'; c.fillRect(from.x * k + 1, from.y * k + 1, k - 2, k - 2);
+      c.beginPath(); c.moveTo(to.x * k + 1, to.y * k + 1); c.lineTo(to.x * k + k - 1, to.y * k + k - 1);
+      c.moveTo(to.x * k + k - 1, to.y * k + 1); c.lineTo(to.x * k + 1, to.y * k + k - 1); c.stroke();
+    }
+  }
+
+  function ask() {
+    const r = trial.rank, B = 7;
+    trial.origin = r === 'pawn' ? { x: 1 + Math.floor(Math.random() * 5), y: 3 + Math.floor(Math.random() * 3) }
+      : { x: 2 + Math.floor(Math.random() * 3), y: 2 + Math.floor(Math.random() * 3) };
+    quiz.innerHTML = '';
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'q' + ((x + y) & 1 ? ' dk' : '');
+      b.dataset.x = x; b.dataset.y = y;
+      b.setAttribute('aria-label', `(${x + 1}, ${y + 1})`);
+      if (x === trial.origin.x && y === trial.origin.y) { b.classList.add('me'); b.disabled = true; b.innerHTML = `<img alt="" src="${spriteURL(r, 'white')}">`; }
+      quiz.append(b);
+    }
+    state.textContent = `${josa(RANK_KO[r], '이', '가')} 갈 수 있는 칸을 고르시오 · ${trial.solved + 1}/${trial.need}`;
+    trial.locked = false;
+  }
+
+  quiz.addEventListener('click', e => {
+    const b = e.target.closest('.q');
+    if (!b || b.disabled || !trial || trial.locked || !resolve) return;
+    const to = { x: +b.dataset.x, y: +b.dataset.y };
+    trial.locked = true;
+    if (canMove(trial.rank, trial.origin, to)) {
+      b.classList.add('right');
+      sfx.approve();
+      trial.solved++;
+      if (trial.solved >= trial.need) return pardon();
+      say('맞았다. 한 문제 더.');
+      later(ask, 1100);
+    } else {
+      b.classList.add('wrong');
+      sfx.deny();
+      inner.classList.remove('shake'); void inner.offsetWidth; inner.classList.add('shake');
+      for (const c of quiz.querySelectorAll('.q')) if (canMove(trial.rank, trial.origin, { x: +c.dataset.x, y: +c.dataset.y })) c.classList.add('hint');
+      state.textContent = `규정: ${josa(RANK_KO[trial.rank], '은', '는')} ${RULE_TEXT[trial.rank]}`;
+      say('틀렸다. 규정을 다시 읽고 답하라.');
+      later(ask, 2400);
+    }
+  });
+
+  function pardon() {
+    root.classList.add('done', 'approved');
+    verdictEl.textContent = '사면';
+    stamp.className = 'stamp ok';
+    stamp.innerHTML = '사면<small>PARDONED</small>';
+    void stamp.offsetWidth;
+    stamp.classList.add('hit');
+    later(() => { sfx.stamp(); inner.classList.remove('shake'); void inner.offsetWidth; inner.classList.add('shake'); }, 150);
+    banner.querySelector('b').textContent = '사면 허가';
+    banner.querySelector('span').textContent = '승급소에서 가장 먼 출발선에서 처음부터 다시 오릅니다';
+    banner.classList.add('show', 'ok');
+    say('사면을 허가한다. 출발선으로 돌아가 처음부터 다시 오르라.');
+    later(() => finish(true), 2800);
+  }
+
+  // rec: { rank, charges: [{ from, to, rank, toLabel }], count, no }
+  function prepareTribunal(rec) {
+    prepare({ no: rec.no, rank: rec.rank, mode: 'nfc', from: rec.charges[0]?.from || { x: 0, y: 0 }, to: rec.charges[0]?.to || { x: 0, y: 0 }, fromLabel: '', toLabel: '' });
+    root.classList.add('exile');
+    trial = { rank: rec.rank, need: rec.count > 1 ? 2 : 1, solved: 0, count: rec.count };
+    setText('.sign b', '사면 심사소');
+    setText('.sign span', 'EXILE TRIBUNAL · CELL BLOCK 03');
+    setText('.booth-tag', '간수 · 흑색 룩');
+    setText('.officer-line span', '간수');
+    setText('.queue span', rec.count > 1 ? 'REPEAT OFFENDER' : 'NOW JUDGING');
+    setText('.counter-front span', 'CB-120 / 사면 심사대');
+    setText('.device-head span:first-child', '규칙 확인 심문');
+    setText('.device-note', '틀리면 규정을 보여 준 뒤 다시 묻습니다');
+    setText('#cancel-btn', '감방으로 돌아가기');
+    setText('.paper header span', '유배 판결문');
+    setText('.paper header b', 'EXILE WRIT');
+    setText('.paper footer span', '간수 확인');
+    setText('.paper-map p', '무단 이동 기록<small>■ 출발 &nbsp;✕ 도착</small>');
+    setText('.paper dl > div:nth-child(1) dt', '유배 대상');
+    setText('.paper dl > div:nth-child(2) dt', '판결');
+    $('#p-rank').textContent = `${RANK_KO[rec.rank]} · ${RANK_EN[rec.rank]}`;
+    $('#p-mode').textContent = rec.count > 1 ? `재범 ${rec.count}회 · 서쪽 부유섬 유배` : '초범 · 서쪽 부유섬 유배';
+    const rows = ['#p-from', '#p-to', '#p-vec'];
+    rows.forEach((id, i) => {
+      const c = rec.charges[i];
+      setText(`.paper dl > div:nth-child(${i + 3}) dt`, `죄목 ${i + 1}`);
+      $(id).textContent = c ? `${c.from.x + 1},${c.from.y + 1} → ${c.to.x + 1},${c.to.y + 1} 위반` : '—';
+    });
+    drawCharges(rec.charges);
+    state.textContent = '';
+    ask();
+  }
+
+  function enterTribunal() {
+    paper.classList.add('fly');
+    later(() => sfx.paper(), 120);
+    later(() => say(trial.count > 1 ? '또 왔군. 이번엔 두 문제다. 규정을 증명하면 풀어 주지.' : '판결문을 확인했다. 규정을 증명하면 풀어 주지.'), 500);
+    later(() => { cancelBtn.disabled = false; }, 900);
+    return new Promise(res => { resolve = res; });
   }
 
   checkBtn.addEventListener('click', check);
@@ -198,5 +325,5 @@ export function createInspection({ sfx }) {
   camBtn.addEventListener('click', startCam);
   window.addEventListener('pagehide', stopCam);
 
-  return { prepare, enter, hide, cancel, isOpen: () => !!resolve, isBusy: () => busy };
+  return { prepare, enter, hide, cancel, prepareTribunal, enterTribunal, isOpen: () => !!resolve, isBusy: () => busy };
 }

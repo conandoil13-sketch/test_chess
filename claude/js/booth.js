@@ -1,6 +1,8 @@
 // 심사 창구를 도트로 그린다. 심사관 도트와 같은 크기의 픽셀 격자를 쓴다.
 //  - 뒤(#booth-back): 창구 안쪽 벽돌과 디더링한 조명. 판정에 따라 조명 색이 바뀐다
 //  - 앞(#booth-art): 돌 홍예(쐐기돌 아치) + 둥근 몰딩 + 안쪽 뾰족 장식, 유리 반사, 말하는 구멍
+import { rustOn, rustImage } from './rust.js';
+
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const dith = (x, y, k) => k * 16 > BAYER[(y & 3) * 4 + (x & 3)];
 // .booth의 clip-path와 같은 꼭짓점 (가로 비율, 세로 비율)
@@ -24,7 +26,7 @@ export function createBooth(booth, { getMood = () => 'idle', isActive = () => tr
   booth.prepend(back);
   const art = Object.assign(document.createElement('canvas'), { id: 'booth-art' });
   booth.after(art);
-  let dot = 0, M = 8, mood = '', Wb = 0;
+  let dot = 0, M = 8, mood = '', Wb = 0, rusted = false;
   const snap = v => Math.round(v / dot) * dot;
 
   function placeOfficer() {
@@ -71,6 +73,7 @@ export function createBooth(booth, { getMood = () => 'idle', isActive = () => tr
       }
       const o = (y * W + x) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     }
+    if (rustOn()) rustImage(d, W, H, 0, 0, 1);
     c.putImageData(im, 0, 0);
   }
 
@@ -143,15 +146,16 @@ export function createBooth(booth, { getMood = () => 'idle', isActive = () => tr
       if (!e && y > gy0 + 2 && y < sill - 1 && x > gx + 2 && x < gx + gw - 3 && (x - gx) % 3 === 0) col = STONE.joint;
       put(x, y, col);
     }
+    if (rustOn()) rustImage(im.data, im.width, im.height, 0, 0, 2);
     c.putImageData(im, 0, 0);
   }
 
-  function redraw() { if (layout()) { mood = getMood(); drawBack(); drawArt(); } }
+  function redraw() { if (layout()) { mood = getMood(); rusted = rustOn(); drawBack(); drawArt(); } }
   new ResizeObserver(redraw).observe(booth);
   if (officer) new ResizeObserver(placeOfficer).observe(officer);
   setInterval(() => {
     if (!isActive()) return;
-    if (getScale() !== dot) redraw();
+    if (getScale() !== dot || rustOn() !== rusted) redraw();
     else if (getMood() !== mood) { mood = getMood(); drawBack(); }
   }, 250);
   return { redraw, scale: () => dot };
@@ -181,7 +185,7 @@ export function createCounter(counter, { getScale = () => 3, isActive = () => tr
   counter.prepend(cv);
   let dot = 0, key = '';
   // 거절이면 홀 스테인드글라스처럼 깜빡인다
-  const sigKey = () => { const m = getMood(); return m === 'denied' && Math.floor(performance.now() / 275) % 2 ? 'deniedDim' : (SIG[m] ? m : 'idle'); };
+  const sigKey = () => { const m = getMood(); return (m === 'denied' && Math.floor(performance.now() / 275) % 2 ? 'deniedDim' : (SIG[m] ? m : 'idle')) + (rustOn() ? '+rust' : ''); };
   function draw() {
     const r = counter.getBoundingClientRect();
     if (!r.width) return;
@@ -196,7 +200,7 @@ export function createCounter(counter, { getScale = () => 3, isActive = () => tr
     const get = (x, y) => P[y * W + x];
     const cx = Math.floor(W / 2);
     key = sigKey();
-    const R = { ...RAIL, sig: SIG[key] };
+    const R = { ...RAIL, sig: SIG[key.replace('+rust', '')] };
 
     // 1) 벽 바탕: 돌 쌓기(높이 7, 길이 16) + 아래로 어두워지는 계단 + 디더
     for (let y = T; y < H; y++) for (let x = 0; x < W; x++) {
@@ -323,6 +327,7 @@ export function createCounter(counter, { getScale = () => 3, isActive = () => tr
       const col = P[i] || R.w[5];
       d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = 255;
     }
+    if (rustOn()) rustImage(d, W, H, 0, 0, 3);
     c.putImageData(im, 0, 0);
   }
   new ResizeObserver(draw).observe(counter);
@@ -337,7 +342,7 @@ export function createSign(sign, { getScale = () => 3, isActive = () => true, ge
   const cv = Object.assign(document.createElement('canvas'), { id: 'sign-art' });
   sign.prepend(cv);
   let dot = 0, key = '';
-  const sigKey = () => { const m = getMood(); return m === 'denied' && Math.floor(performance.now() / 275) % 2 ? 'deniedDim' : (SIG[m] ? m : 'idle'); };
+  const sigKey = () => { const m = getMood(); return (m === 'denied' && Math.floor(performance.now() / 275) % 2 ? 'deniedDim' : (SIG[m] ? m : 'idle')) + (rustOn() ? '+rust' : ''); };
   function draw() {
     if (!sign.getBoundingClientRect().width) return;
     dot = getScale(); key = sigKey();
@@ -347,7 +352,7 @@ export function createSign(sign, { getScale = () => 3, isActive = () => true, ge
     const top = 13 * dot + 'px';                     // 박공과 사슬이 들어갈 자리
     if (sign.style.top !== top) sign.style.top = top;
     const r = sign.getBoundingClientRect();
-    const G = SIG[key], R = RAIL;
+    const G = SIG[key.replace('+rust', '')], R = RAIL;
     const side = 7, crestH = 10;
     const snap = v => Math.round(v / dot) * dot;
     const pageL = snap(r.left - side * dot), pageT = 0;
@@ -439,6 +444,7 @@ export function createSign(sign, { getScale = () => 3, isActive = () => true, ge
       const mx0 = Math.floor(cx);
       for (const [dx, dy, k] of [[0, -1, 1], [-1, 0, 1], [0, 0, 2], [1, 0, 1], [0, 1, 0]]) put(mx0 + dx, ly + dy, G[k]);
     }
+    if (rustOn()) rustImage(im.data, im.width, im.height, 0, 0, 4);
     c.putImageData(im, 0, 0);
     clearBooth(r.bottom + 4 * dot);
   }

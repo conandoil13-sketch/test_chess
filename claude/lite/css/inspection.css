@@ -504,3 +504,22 @@
 .device.term .nfc-idle i, .device.term .beam { display: none; }
 .device.term .screen-verdict { background: none !important; }
 .device.term .bd-who { background: transparent; border-color: transparent; }
+
+/* ---------- 유배지 사면 심사 (같은 화면, 붉은 경보) ---------- */
+#inspection.exile .nfc-idle, #inspection.exile .reticle, #inspection.exile #cam-btn, #inspection.exile .scan-log, #inspection.exile #check-btn { display: none; }
+#inspection.exile .device-actions { grid-template-columns: 1fr; }
+.quiz { display: none; }
+#inspection.exile .quiz { position: absolute; left: 50%; top: 9%; height: 70%; aspect-ratio: 1; translate: -50% 0; z-index: 2; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 2px; background: #2a070b; box-shadow: 0 0 0 2px #ff5a4a, 0 0 14px rgba(255,70,60,.45); }
+#inspection.approved .quiz { box-shadow: 0 0 0 2px #7cf2a0, 0 0 14px rgba(124,242,160,.45); background: #072a14; }
+.quiz .q { position: relative; border: 0; padding: 0; background: #4a1218; cursor: pointer; image-rendering: pixelated; }
+.quiz .q.dk { background: #320c11; }
+.quiz .q:hover:not(:disabled) { background: #8e2f25; box-shadow: inset 0 0 0 2px #ffb4a8; }
+.quiz .q.me { background: #5a4214; box-shadow: inset 0 0 0 2px #f2c14e; cursor: default; }
+.quiz .q img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; image-rendering: pixelated; }
+.quiz .q.hint::after { content: ''; position: absolute; inset: 32%; background: #7cf2a0; box-shadow: 0 0 6px #7cf2a0; }
+.quiz .q.right { background: #2f7a4a; box-shadow: inset 0 0 0 2px #c8ffd8; }
+.quiz .q.wrong { background: #ff3b4a; box-shadow: inset 0 0 0 2px #ffd0c8; }
+#inspection.exile .screen-state { bottom: 6px; color: #ffb4a8; text-shadow: 0 0 6px rgba(255,90,80,.7); }
+#inspection.exile.approved .screen-state { color: #c8ffd8; text-shadow: 0 0 6px rgba(124,242,160,.7); }
+#inspection.exile .paper { background-color: #d6d0c6; filter: saturate(.7); }
+#inspection.exile .paper header b, #inspection.exile .paper dd { color: #5a1418; }

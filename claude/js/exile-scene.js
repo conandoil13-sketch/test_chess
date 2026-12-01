@@ -1,5 +1,5 @@
 // 유배 연출: 세 번째 거절에서 포위된 말을 거대한 호송 전함이 사슬로 끌어 올려 서쪽 유배지 섬까지 실어 나른다.
-// 귀환도 같은 전함이 섬에서 말을 들어 올려 원래 칸에 내려 준다.
+// 사면되면 같은 전함이 섬에서 말을 들어 올려 승급소에서 가장 먼 출발선에 내려 준다.
 // 단계(stage)마다 이름과 run(ctx)이 있어서, 연출을 더하거나 바꿀 때는 단계만 고치면 된다.
 //
 // ctx: { me, stand, exile, ship, pursuers, camT, sfx, setStatus, zoomTo, zoom0,
@@ -148,7 +148,7 @@ export const EXILE_STAGES = [
     async run(ctx) {
       ctx.me.classList.remove('seized');
       await depart(ctx, 'west');
-      ctx.setStatus('유배지에 갇혔습니다. 내 캐릭터를 누르면 귀환을 요청합니다.', 'bad');
+      ctx.setStatus('유배지에 갇혔습니다. 내 캐릭터를 누르면 사면 심사소로 갑니다.', 'bad');
     },
   },
 ];
@@ -159,7 +159,7 @@ export const RETURN_STAGES = [
     name: 'release',
     async run({ setStatus, sfx }) {
       sfx.confirm?.();
-      setStatus('귀환 허가 — 호송 전함이 데리러 옵니다.', 'go');
+      setStatus('사면 허가 — 호송 전함이 출발선으로 데려갑니다.', 'go');
       await wait(400);
     },
   },
@@ -177,7 +177,7 @@ export const RETURN_STAGES = [
   {
     name: 'travel',
     async run(ctx) {
-      ctx.setStatus('원래 자리로 돌아가는 중입니다.', 'go');
+      ctx.setStatus('승급소에서 가장 먼 출발선으로 호송 중입니다.', 'go');
       await fly(ctx, ctx.exile.padWorld(), ctx.home);
       ctx.placeHome();
     },

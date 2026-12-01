@@ -30,7 +30,7 @@ const store = {
 const state = {
   pos: { x: 9, y: 10 },
   rank: store.get('cbc-rank', 'pawn'),
-  mode: 'boot',          // boot | explore | inspect | moving | offer | boarding | promotion | exiled
+  mode: 'boot',          // boot | explore | inspect | moving | offer | boarding | promotion | exiled | tribunal
   selected: false,
   target: null,
   hover: null,
@@ -96,7 +96,7 @@ const placeAt = (el, fx, fy) => { el.style.transform = `translate(${fx * CELL}px
 const me = makePiece(state.rank, 'white', 'me');
 me.insertAdjacentHTML('afterbegin', '<div class="ring"></div>');
 me.querySelector('.stand').insertAdjacentHTML('beforeend', '<span class="tag">나</span>');
-me.querySelector('.stand').addEventListener('click', e => { e.stopPropagation(); if (state.mode === 'exiled') returnFromExile(); else onCell(state.pos.x, state.pos.y); });
+me.querySelector('.stand').addEventListener('click', e => { e.stopPropagation(); if (state.mode === 'exiled') openTribunal(); else onCell(state.pos.x, state.pos.y); });
 
 // ---------- HUD ----------
 function setStatus(text, tone = '') {
@@ -211,6 +211,7 @@ async function submit() {
   updateMe();
   focusCell(state.pos);
   cam.x = camT.x; cam.y = camT.y;
+  if (result === false) chase.log.push({ from: { ...state.pos }, to: { ...t }, rank: state.rank, toLabel: cellLabel(world, t.x, t.y) });
   const note = result === true || result === false ? moveResidents(result ? t : null) : '';
   await tiles.uncover();
   if (result === true) {
@@ -232,7 +233,7 @@ async function submit() {
 // 심사를 받는 동안 주민 몇몇도 자기 계급의 규칙대로 자리를 옮긴다 (화면이 가려진 사이에)
 // 거절이 CHASE_AFTER번 쌓이면 흑색 룩·비숍·나이트가 쫓아오기 시작하고, 연속 승인 CHASE_ESCAPE번이면 흩어진다.
 // 돌려주는 문장은 상태줄 끝에 붙는다.
-const chase = { denials: 0, streak: 0, ring: ringFor(CHASE_AFTER), pursuers: [] };
+const chase = { denials: 0, streak: 0, ring: ringFor(CHASE_AFTER), pursuers: [], log: [] };   // log: 거절된 신청 (사면 심사소 판결문의 죄목)
 function moveResidents(dest) {
   const blocked = (x, y) => world.cells[y][x].b === 'lake';
   const target = dest || state.pos;
@@ -240,7 +241,7 @@ function moveResidents(dest) {
   if (dest) chase.streak++; else { chase.denials++; chase.streak = 0; }
   if (chase.pursuers.length && chase.streak >= CHASE_ESCAPE) {
     for (const r of chase.pursuers) r.el.classList.remove('pursuer');
-    chase.pursuers = []; chase.denials = 0;
+    chase.pursuers = []; chase.denials = 0; chase.log = [];
     note = ' 쫓아오던 말들이 흩어졌습니다.';
   } else if (!chase.pursuers.length && chase.denials >= CHASE_AFTER) {
     chase.pursuers = pickPursuers(residents, target, 'black');
@@ -281,15 +282,49 @@ async function sendToExile() {
   updateMe();
   await runStages(EXILE_STAGES, sceneCtx());
   for (const r of chase.pursuers) r.el.classList.remove('pursuer');
-  chase.pursuers = []; chase.denials = 0; chase.streak = 0;
+  exiled = { charges: chase.log.slice(-EXILE_AFTER), count: ++exileCount, no: ++state.reqNo };
+  chase.pursuers = []; chase.denials = 0; chase.streak = 0; chase.log = [];
   els.posText.textContent = '유배지';
   els.posLabel.textContent = '서쪽 부유섬 · 감옥';
   state.mode = 'exiled';
 }
+let exiled = null, exileCount = 0;
+
+// 섬 위의 내 캐릭터를 누르면 사면 심사소로 들어간다 (이동관리국 심사 화면을 붉은 경보 상태로 쓴다: inspection.js)
+async function openTribunal() {
+  state.mode = 'tribunal';
+  sfx.door();
+  await tiles.cover();
+  els.explore.inert = true;
+  insp.prepareTribunal({ rank: state.rank, ...exiled });
+  await tiles.uncover();
+  const ok = await insp.enterTribunal();
+  sfx.door();
+  await tiles.cover();
+  insp.hide();
+  els.explore.inert = false;
+  const p = exile.padWorld();
+  cam.x = camT.x = p.x; cam.y = camT.y = p.y;
+  await tiles.uncover();
+  if (ok) return returnFromExile();
+  state.mode = 'exiled';
+  setStatus('감방으로 돌아왔습니다. 준비되면 내 캐릭터를 눌러 다시 사면 심사를 받으세요.', 'bad');
+}
+
+// 사면되면 처음부터 다시: 내 승급소(백, 북쪽 끝)에서 가장 먼 남쪽 끝 줄로 내려 준다.
+// 원래 서 있던 열에서 가장 가까운, 호수가 아닌 칸을 고른다.
+function startLine(x0) {
+  const y = N - 1;
+  for (let d = 0; d < N; d++) for (const x of [x0 - d, x0 + d])
+    if (x >= 0 && x < N && world.cells[y][x].b !== 'lake') return { x, y };
+  return { x: x0, y };
+}
 async function returnFromExile() {
   state.mode = 'moving';
+  state.pos = startLine(state.pos.x);
   await runStages(RETURN_STAGES, sceneCtx());
-  setStatus(`(${state.pos.x + 1}, ${state.pos.y + 1}) ${cellLabel(world, state.pos.x, state.pos.y)}에 돌아왔습니다. 내 캐릭터를 눌러 선택하세요.`, 'ok');
+  exiled = null;
+  setStatus(`사면 — 승급소에서 가장 먼 출발선 (${state.pos.x + 1}, ${state.pos.y + 1}) ${cellLabel(world, state.pos.x, state.pos.y)}에서 다시 시작합니다.`, 'ok');
   setStep(0);
   state.mode = 'explore';
 }
@@ -443,7 +478,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if (state.mode === 'boarding' && board.isOpen() && !board.isBusy()) { board.cancel(); return; }
-    if (state.mode === 'inspect' && insp.isOpen() && !insp.isBusy()) insp.cancel();
+    if ((state.mode === 'inspect' || state.mode === 'tribunal') && insp.isOpen() && !insp.isBusy()) insp.cancel();
     else if (state.mode === 'explore' && state.target) { setTarget(null); setStatus('가고 싶은 구역을 고르세요.', 'go'); setStep(1); }
     else if (state.mode === 'explore' && state.selected) onCell(state.pos.x, state.pos.y);
     return;
@@ -543,7 +578,7 @@ els.mini.addEventListener('click', e => {
 });
 
 // ---------- 루프 ----------
-const covered = () => state.mode === 'inspect' || state.mode === 'boarding' || state.mode === 'promotion';
+const covered = () => state.mode === 'inspect' || state.mode === 'boarding' || state.mode === 'promotion' || state.mode === 'tribunal';
 let world = null, stations = null, exile = null, fxCtx = null, last = performance.now(), fxLast = 0, spaceLast = 0;
 const space = createSpace($('#space'));
 let bootDone = false;

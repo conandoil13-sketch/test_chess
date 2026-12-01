@@ -8,6 +8,7 @@ import { createFrame, createFx, composite, painterFor } from './vendor/pixelfx/c
 import * as candleFx from './vendor/pixelfx/fx/fire/candle.js';
 import * as torchFx from './vendor/pixelfx/fx/fire/torch.js';
 import { hash, fbm } from './noise.js';
+import { rustOn, rustPixel } from './rust.js';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
 const pk = (r, g, b) => ((255 << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
@@ -472,12 +473,21 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
       kind[i] = k;
     }
 
+    // 유배지 사면 심사소: 돌·바닥을 녹슨 철로 다시 칠한다 (유리·빛은 그대로)
+    const rust = !isBoot && rustOn();
+    if (rust) for (let i = 0; i < N; i++) {
+      const k = kind[i];
+      if (k === K_GLASS || k === K_CLEAR) continue;
+      const c = rustPixel(base[i * 3], base[i * 3 + 1], base[i * 3 + 2], i % W, (i / W) | 0, 5);
+      if (c) setc(i, c[0], c[1], c[2]);
+    }
+
     // 원창 너머 별
     const stars = new Float32Array(ci.length);
     ci.forEach((i, n) => { const h = hash(i % W, (i / W) | 0, 77); stars[n] = h > 0.975 ? (h - 0.975) * 40 : 0; });
 
     const G0 = {
-      S, W, H, N, base, kind, depth, surf,
+      S, W, H, N, base, kind, depth, surf, rust,
       gi: Int32Array.from(gi), gw: Int16Array.from(gw), gc: Uint8Array.from(gc), gt: Float32Array.from(gt), gv: Float32Array.from(gv),
       ci: Int32Array.from(ci), stars,
       mor: Int32Array.from(mor), morU: Float32Array.from(morU),
@@ -762,8 +772,9 @@ export function createNave(canvas, { scene = 'boot', getState = () => 'idle' } =
   }
 
   function render(t) {
-    const G0 = G;
+    let G0 = G;
     if (!G0) return;
+    if (!isBoot && G0.rust !== rustOn()) { resize(); G0 = G; }
     const { S, W, H, N, base, kind, Lr, Lg, Lb, frame } = G0;
     const nw = S.wins.length;
     // 창마다 빛 세기·색

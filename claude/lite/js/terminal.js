@@ -3,6 +3,8 @@
 // 돌 케이스, 첨두 지붕과 상태 렌즈, 볼트, 홈, CRT 화면(주사선·비네트·NFC 물결·스캔 빔)을 그린다.
 // 상태는 root 의 클래스(scanning / approved / denied)를 읽는다.
 
+import { rustImage } from './rust.js';
+
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const dith = (x, y, f) => f * 16 > BAYER[(y & 3) * 4 + (x & 3)];
 const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -32,7 +34,7 @@ export function createTerminal(device, { root, getScale = () => 3, isActive = ()
 
   const mood = () => {
     const c = root.classList;
-    return c.contains('denied') ? 'denied' : c.contains('approved') ? 'approved' : c.contains('scanning') ? 'scanning' : 'idle';
+    return c.contains('approved') ? 'approved' : c.contains('denied') || c.contains('exile') ? 'denied' : c.contains('scanning') ? 'scanning' : 'idle';
   };
   // 자식 요소의 위치를 도트 단위로 (캔버스 원점 = 장치 왼쪽 위에서 지붕만큼 위)
   function box(el) {
@@ -204,6 +206,7 @@ export function createTerminal(device, { root, getScale = () => 3, isActive = ()
       if (dith(x, y, (1 - (r - 3.9) / 3.6) * 0.45 * (0.6 + 0.4 * pulse))) put(x, y, lc.map(v => v * 0.55));
     }
 
+    if (root.classList.contains('exile')) rustImage(img.data, W, H, 0, 0, 6);
     ctx.putImageData(img, 0, 0);
   }
 
