@@ -48,12 +48,15 @@ export function planResidentMoves(residents, { N, blocked, occupancy, avoid = []
   return moves;
 }
 
-// ---------- 추적: 거절이 쌓이면 반대 색 룩·비숍·나이트가 쫓아온다 ----------
+// ---------- 추적: 거절당할 때마다 반대 색 룩·비숍·나이트가 조여 온다 ----------
 // 잡지는 않는다. 매번 한 수씩 다가오되 내 칸에는 들어오지 않고, 포위 반경(ring)보다 안쪽으로는 오지 않는다.
-export const CHASE_AFTER = 3;        // 누적 거절이 이만큼이면 추적이 시작된다
+// 거절 1번: 반경 3, 2번: 반경 2, 3번: 바로 옆(반경 1)까지 둘러싼 뒤 유배지로 끌려간다.
+export const CHASE_AFTER = 1;        // 누적 거절이 이만큼이면 추적이 시작된다
+export const EXILE_AFTER = 3;        // 누적 거절이 이만큼이면 유배된다
 export const CHASE_RANKS = ['rook', 'bishop', 'knight'];
 export const CHASE_ESCAPE = 3;       // 연속 승인이 이만큼이면 추적자들이 흩어진다
 export const RING_START = 3, RING_MIN = 1;
+export const ringFor = denials => Math.max(RING_MIN, RING_START - (denials - CHASE_AFTER));
 
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 

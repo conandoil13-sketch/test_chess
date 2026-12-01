@@ -1,4 +1,4 @@
-// 행성 서쪽 바깥에 떠 있는 유배지(감옥 부유섬). 시각 연출 시안이며 아직 게임 규칙과 이어지지 않았다.
+// 행성 서쪽 바깥에 떠 있는 유배지(감옥 부유섬). 세 번째 거절이면 말이 이 섬의 착륙장으로 끌려온다(exile-scene.js).
 // 승급소 섬과 같은 방식(바닥 텍스처 + 절벽 벽면 + 빌보드)으로 그리되, 녹슨 철과 붉은 경고등으로 분위기를 바꾼다.
 // 요소: 철창 창문이 박힌 감옥 본채, 탐조등이 도는 감시탑, 쇠창살 울타리, 섬 밑으로 늘어진 쇠사슬과 매달린 철장.
 import { renderGrid, gridTools, drawCloud } from './sprites.js';
@@ -360,7 +360,14 @@ export function createExile({ worldEl, CELL, SIZE }) {
   worldEl.append(g);
   g.style.transform = `translate3d(${st.x}px, ${st.y}px, ${st.z}px)`;
 
+  const [padX, padY] = lay.pad;
+  const frontFence = bbs.find(b => b.el.classList.contains('fence') && b.y > padY).el;
   return {
+    // 착륙장의 월드 좌표 (카메라를 맞출 때)
+    padWorld: () => ({ x: st.x + padX, y: st.y + padY }),
+    // 말을 섬 위 착륙장에 내려놓는다. 섬과 함께 떠다니고, 앞 울타리에 가려진다.
+    dock(el) { el.style.transform = `translate(${padX}px, ${padY}px)`; g.insertBefore(el, frontFence); },
+    alarm(on) { g.classList.toggle('alerted', on); },
     update(t) {
       st.z = 40 + Math.sin(t * 0.0008 + st.ph) * 11;
       g.style.transform = `translate3d(${st.x}px, ${st.y}px, ${st.z.toFixed(1)}px)`;

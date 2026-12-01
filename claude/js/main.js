@@ -13,7 +13,8 @@ import { createStations } from './station.js';
 import { createExile } from './exile.js';
 import { createNave } from './nave.js';
 import { startIdleReset } from './idle.js';
-import { planResidentMoves, pickPursuers, planChase, CHASE_AFTER, CHASE_ESCAPE, RING_START, RING_MIN } from './resident-moves.js';
+import { planResidentMoves, pickPursuers, planChase, CHASE_AFTER, CHASE_ESCAPE, EXILE_AFTER, ringFor } from './resident-moves.js';
+import { runStages, EXILE_STAGES, RETURN_STAGES } from './exile-scene.js';
 
 const TILT = 42;
 const COS = Math.cos((TILT * Math.PI) / 180);
@@ -28,7 +29,7 @@ const store = {
 const state = {
   pos: { x: 9, y: 10 },
   rank: store.get('cbc-rank', 'pawn'),
-  mode: 'boot',          // boot | explore | inspect | moving | offer | boarding | promotion
+  mode: 'boot',          // boot | explore | inspect | moving | offer | boarding | promotion | exiled
   selected: false,
   target: null,
   hover: null,
@@ -90,7 +91,7 @@ const placeAt = (el, fx, fy) => { el.style.transform = `translate(${fx * CELL}px
 const me = makePiece(state.rank, 'white', 'me');
 me.insertAdjacentHTML('afterbegin', '<div class="ring"></div>');
 me.querySelector('.stand').insertAdjacentHTML('beforeend', '<span class="tag">나</span>');
-me.querySelector('.stand').addEventListener('click', e => { e.stopPropagation(); onCell(state.pos.x, state.pos.y); });
+me.querySelector('.stand').addEventListener('click', e => { e.stopPropagation(); if (state.mode === 'exiled') returnFromExile(); else onCell(state.pos.x, state.pos.y); });
 
 // ---------- HUD ----------
 function setStatus(text, tone = '') {
@@ -152,6 +153,11 @@ function setTarget(t) {
 }
 
 function onCell(x, y) {
+  if (state.mode === 'exiled') {
+    sfx.error();
+    setStatus('유배 중에는 이동 신청을 할 수 없습니다. 섬 위의 내 캐릭터를 누르면 귀환을 요청합니다.', 'warn');
+    return;
+  }
   if (state.mode !== 'explore') return;
   const mine = x === state.pos.x && y === state.pos.y;
   if (mine) {
@@ -209,6 +215,7 @@ async function submit() {
   } else if (result === false) {
     me.classList.remove('denied'); void me.offsetWidth; me.classList.add('denied');
     setStatus(`통행 불가 — 현재 위치에 남았습니다.${note}`, 'bad');
+    if (chase.denials >= EXILE_AFTER) { setStep(0); return sendToExile(); }
   } else {
     setStatus('신청을 취소했습니다.');
   }
@@ -220,7 +227,7 @@ async function submit() {
 // 심사를 받는 동안 주민 몇몇도 자기 계급의 규칙대로 자리를 옮긴다 (화면이 가려진 사이에)
 // 거절이 CHASE_AFTER번 쌓이면 흑색 룩·비숍·나이트가 쫓아오기 시작하고, 연속 승인 CHASE_ESCAPE번이면 흩어진다.
 // 돌려주는 문장은 상태줄 끝에 붙는다.
-const chase = { denials: 0, streak: 0, ring: RING_START, pursuers: [] };
+const chase = { denials: 0, streak: 0, ring: ringFor(CHASE_AFTER), pursuers: [] };
 function moveResidents(dest) {
   const blocked = (x, y) => world.cells[y][x].b === 'lake';
   const target = dest || state.pos;
@@ -232,7 +239,6 @@ function moveResidents(dest) {
     note = ' 쫓아오던 말들이 흩어졌습니다.';
   } else if (!chase.pursuers.length && chase.denials >= CHASE_AFTER) {
     chase.pursuers = pickPursuers(residents, target, 'black');
-    chase.ring = RING_START;
     for (const r of chase.pursuers) r.el.classList.add('pursuer');
     if (chase.pursuers.length) {
       const names = chase.pursuers.map(r => RANK_KO[r.rank]).join('·');
@@ -242,14 +248,46 @@ function moveResidents(dest) {
   } else if (chase.pursuers.length) {
     note = dest ? ' 쫓아오던 말들이 뒤따라옵니다.' : ' 쫓아오던 말들이 한 걸음 더 다가왔습니다.';
   }
+  if (!dest && chase.denials === EXILE_AFTER - 1) note += ' 한 번 더 거절되면 유배지로 보내집니다.';
+  if (!dest) chase.ring = ringFor(chase.denials);
   const calm = residents.filter(r => !chase.pursuers.includes(r));
   apply(planResidentMoves(calm, { N, occupancy, blocked, avoid: [state.pos, dest] }));
   if (chase.pursuers.length) {
     apply(planChase(chase.pursuers, { N, occupancy, blocked, target, ring: chase.ring, avoid: [state.pos] }));
-    chase.ring = Math.max(RING_MIN, chase.ring - 1);
   }
   return note;
 }
+
+// ---------- 유배 ----------
+// 세 번째 거절이면 포위된 말이 서쪽 유배지 섬으로 끌려간다. 섬 위의 내 캐릭터를 누르면 원래 칸으로 돌아온다.
+// 연출 단계는 exile-scene.js에 있다.
+const sceneCtx = () => ({
+  me, exile, pursuers: [...chase.pursuers], camT, sfx, setStatus,
+  home: { x: (state.pos.x + 0.5) * CELL, y: (state.pos.y + 0.55) * CELL },
+  placeHome: () => { els.pieces.append(me); updateMe(); },
+});
+async function sendToExile() {
+  state.mode = 'moving';
+  state.selected = false;
+  updateMe();
+  await runStages(EXILE_STAGES, sceneCtx());
+  for (const r of chase.pursuers) r.el.classList.remove('pursuer');
+  chase.pursuers = []; chase.denials = 0; chase.streak = 0;
+  els.posText.textContent = '유배지';
+  els.posLabel.textContent = '서쪽 부유섬 · 감옥';
+  state.mode = 'exiled';
+}
+async function returnFromExile() {
+  state.mode = 'moving';
+  await runStages(RETURN_STAGES, sceneCtx());
+  setStatus(`(${state.pos.x + 1}, ${state.pos.y + 1}) ${cellLabel(world, state.pos.x, state.pos.y)}에 돌아왔습니다. 내 캐릭터를 눌러 선택하세요.`, 'ok');
+  setStep(0);
+  state.mode = 'explore';
+}
+const focusMe = () => {
+  if (state.mode === 'exiled') { const p = exile.padWorld(); camT.x = p.x; camT.y = p.y; }
+  else focusCell(state.pos);
+};
 function apply(moves) {
   for (const { r, to } of moves) {
     const from = r.y * N + r.x, k = to.y * N + to.x;
@@ -402,10 +440,10 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Enter' && state.mode === 'explore' && state.target && !isField(e.target)) { e.preventDefault(); submit(); return; }
-  if (state.mode !== 'explore' && state.mode !== 'moving') return;
+  if (state.mode !== 'explore' && state.mode !== 'moving' && state.mode !== 'exiled') return;
   if (isField(e.target) || e.metaKey || e.ctrlKey) return;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code)) { keys.add(e.code); e.preventDefault(); }
-  if (e.code === 'KeyF') focusCell(state.pos);
+  if (e.code === 'KeyF') focusMe();
 });
 document.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -440,7 +478,7 @@ els.viewport.addEventListener('wheel', e => {
 
 $('#zoom-in').addEventListener('click', () => zoomBy(1.18));
 $('#zoom-out').addEventListener('click', () => zoomBy(1 / 1.18));
-$('#focus-me').addEventListener('click', () => focusCell(state.pos));
+$('#focus-me').addEventListener('click', focusMe);
 $('#dock-submit').addEventListener('click', submit);
 $('#dock-cancel').addEventListener('click', () => { setTarget(null); setStatus('가고 싶은 구역을 고르세요.', 'go'); setStep(1); });
 

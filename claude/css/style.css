@@ -449,6 +449,16 @@ kbd { background: #14131d; border-color: var(--tracery-dim); }
 .station-exile .cage canvas { transform-origin: 50% 0; }
 .station-exile .fire-glow { position: absolute; left: 50%; top: 30%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: radial-gradient(circle, rgba(255,150,90,.55) 0 14%, rgba(255,70,40,.2) 40%, transparent 70%); mix-blend-mode: screen; animation: fireFlicker .5s steps(3) infinite alternate; pointer-events: none; }
 @keyframes fireFlicker { from { opacity: .7; transform: scale(.92); } to { opacity: 1; transform: scale(1.06); } }
+/* 유배: 포위되어 붙잡힌 말과 경보가 울리는 섬 */
+.station-exile.alerted .alarm-glow { animation-duration: .45s; }
+.station-exile.alerted .isle-floor { box-shadow: 0 0 0 3px #07060a, 0 0 90px 26px rgba(255,60,40,.34); }
+.me.seized img { filter: drop-shadow(2px 0 0 #ff3b4a) drop-shadow(-2px 0 0 #ff3b4a) drop-shadow(0 -2px 0 #ff3b4a) drop-shadow(0 0 12px rgba(255,59,74,.85)); }
+.me.seized .stand { animation: seizedShake .16s steps(2) infinite; }
+.me.seized .ring { border-color: #ff3b4a; opacity: 1; box-shadow: 0 0 18px rgba(255,59,74,.7), inset 0 0 14px rgba(255,59,74,.5); }
+.me.seized .tag { background: #ff3b4a; }
+@keyframes seizedShake { 50% { translate: 2px 0; } }
+.resident.seizing .stand { animation: seizeLunge .45s ease-in-out infinite alternate; }
+@keyframes seizeLunge { to { translate: 0 -16px; } }
 
 .ship { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transition: opacity .2s; }
 .ship .shadow { position: absolute; left: -14px; top: -6px; width: 28px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
