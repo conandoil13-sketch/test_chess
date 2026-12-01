@@ -35,7 +35,7 @@ const THEME = {
   black: { hi: '#8d88a8', base: '#4e4a62', shade: '#302d40', m: '#3a3648', mHi: '#5c5672', mDark: '#1f1c28', line: '#06050a', glow: '#ead6ff', acc: ['#e3ccff', '#b48cff', '#6c4bb0'], dark: '#120f1a' },
 };
 
-function renderGrid(canvas, g, W, H, T) {
+export function renderGrid(canvas, g, W, H, T) {
   canvas.width = W; canvas.height = H;
   const get = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : g[y * W + x]);
   const ctx = canvas.getContext('2d');
@@ -68,7 +68,7 @@ function renderGrid(canvas, g, W, H, T) {
   return canvas;
 }
 
-function gridTools(W, H) {
+export function gridTools(W, H) {
   const g = new Uint8Array(W * H);
   const set = (x, y, v) => { if (x >= 1 && x < W - 1 && y >= 1 && y < H - 1) g[y * W + x] = v; };
   const rect = (x, y, w, h, v) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) set(i, j, v); };

@@ -437,6 +437,19 @@ kbd { background: #14131d; border-color: var(--tracery-dim); }
 @keyframes haloPulse { 50% { transform: scale(1.18); opacity: .85; } }
 .tower-tag { position: absolute; left: 50%; bottom: 100%; margin-bottom: 14px; transform: translateX(-50%); white-space: nowrap; font-size: 18px; padding: 4px 10px 3px; color: #10131c; background: var(--crystal); box-shadow: 0 0 0 3px #0a0810, 0 0 20px var(--glow-soft); }
 
+/* 유배지 (서쪽 감옥 부유섬) */
+.station-exile { --crystal: #ff8a6e; --glow: rgba(255,120,90,.9); --glow-soft: rgba(255,70,50,.32); }
+.station-exile .isle-floor { box-shadow: 0 0 0 3px #07060a, 0 0 70px 16px rgba(255,60,40,.16); }
+.station-exile .tower-tag { color: #1a0806; }
+.station-exile .keep canvas { filter: drop-shadow(0 0 10px rgba(255,60,40,.28)); }
+.station-exile .alarm-glow { position: absolute; left: 50%; top: 0; width: 70px; height: 70px; margin: -32px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, rgba(255,110,80,.95) 0 12%, rgba(255,50,30,.35) 34%, transparent 68%); mix-blend-mode: screen; animation: alarmBlink 1.6s steps(2) infinite; }
+@keyframes alarmBlink { 50% { opacity: .15; } }
+.station-exile .searchlight { position: absolute; left: 50%; top: 16%; width: 420px; height: 90px; margin-top: -45px; transform-origin: 0 50%; background: linear-gradient(90deg, rgba(255,225,190,.55), rgba(255,200,150,.18) 55%, transparent); clip-path: polygon(0 46%, 100% 0, 100% 100%, 0 54%); mix-blend-mode: screen; animation: sweep 7s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes sweep { from { transform: rotate(-24deg); } to { transform: rotate(14deg); } }
+.station-exile .cage canvas { transform-origin: 50% 0; }
+.station-exile .fire-glow { position: absolute; left: 50%; top: 30%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: radial-gradient(circle, rgba(255,150,90,.55) 0 14%, rgba(255,70,40,.2) 40%, transparent 70%); mix-blend-mode: screen; animation: fireFlicker .5s steps(3) infinite alternate; pointer-events: none; }
+@keyframes fireFlicker { from { opacity: .7; transform: scale(.92); } to { opacity: 1; transform: scale(1.06); } }
+
 .ship { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transition: opacity .2s; }
 .ship .shadow { position: absolute; left: -14px; top: -6px; width: 28px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
 .ship.flying .shadow { opacity: 0; }

@@ -10,6 +10,7 @@ import { createPromotionScreen } from './promotion-screen.js';
 import { rng } from './noise.js';
 import { createSpace } from './space.js';
 import { createStations } from './station.js';
+import { createExile } from './exile.js';
 import { createNave } from './nave.js';
 import { startIdleReset } from './idle.js';
 import { planResidentMoves, pickPursuers, planChase, CHASE_AFTER, CHASE_ESCAPE, RING_START, RING_MIN } from './resident-moves.js';
@@ -61,7 +62,7 @@ document.querySelectorAll('.cliff').forEach(c => c.style.setProperty('--size', S
 const cam = { x: (state.pos.x + 0.5) * CELL, y: (state.pos.y + 0.5) * CELL, z: 0.62 };
 const camT = { ...cam };
 const clampCam = () => {
-  camT.x = Math.max(0, Math.min(SIZE, camT.x));
+  camT.x = Math.max(-4 * CELL, Math.min(SIZE, camT.x));   // 서쪽 유배지까지 볼 수 있게
   camT.y = Math.max(-4 * CELL, Math.min(SIZE + 4 * CELL, camT.y)); // 행성 밖 승급소까지 볼 수 있게
 };
 function zoomBy(f) {
@@ -500,7 +501,7 @@ els.mini.addEventListener('click', e => {
 
 // ---------- 루프 ----------
 const covered = () => state.mode === 'inspect' || state.mode === 'boarding' || state.mode === 'promotion';
-let world = null, stations = null, fxCtx = null, last = performance.now(), fxLast = 0, spaceLast = 0;
+let world = null, stations = null, exile = null, fxCtx = null, last = performance.now(), fxLast = 0, spaceLast = 0;
 const space = createSpace($('#space'));
 let bootDone = false;
 function frame(t) {
@@ -522,7 +523,7 @@ function frame(t) {
   cam.y += (camT.y - cam.y) * k;
   cam.z += (camT.z - cam.z) * k;
   applyCam();
-  if (stations && !covered()) stations.update(t);
+  if (stations && !covered()) { stations.update(t); exile.update(t); }
   if (t - spaceLast > 50 && !covered()) {
     spaceLast = t;
     space.draw(t, cam.x - SIZE / 2, cam.y - SIZE / 2, cam.z);
@@ -597,6 +598,7 @@ async function boot() {
   }
   els.pieces.append(me);
   stations = createStations({ worldEl: els.world, piecesEl: els.pieces, CELL, SIZE, S, pads: world.pads });
+  exile = createExile({ worldEl: els.world, CELL, SIZE });
 
   buildMini();
   drawPortrait();
