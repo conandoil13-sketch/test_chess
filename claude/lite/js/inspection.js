@@ -1,5 +1,5 @@
 // 이동관리국 통행 심사 장면.
-// 판정은 rules.js의 테스트 행마법만 사용한다. NFC·이미지 인식은 시뮬레이션이다.
+import { recognizePiece, preloadRecognizer } from '../../assets/recognition/recognize.js';
 import { canMove, RANK_KO, RANK_EN, RULE_TEXT } from './rules.js';
 import { createOfficer } from './officer.js';
 import { createBooth, createCounter, createSign } from './booth.js';
@@ -62,24 +62,30 @@ export function createInspection({ sfx }) {
   }
 
   async function startCam() {
+    if (!resolve || busy || stream || req.mode !== 'camera') return;
     const id = ++camReq;
     if (!navigator.mediaDevices?.getUserMedia) { state.textContent = '이 브라우저에서는 카메라를 쓸 수 없습니다'; return; }
     camBtn.disabled = true;
+    preloadRecognizer();
     state.textContent = '카메라 권한을 확인해 주세요';
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })   // 라이트: 모델 입력이 224px라 낮은 해상도로 충분하다;
       if (id !== camReq || !resolve) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s;
       video.srcObject = s;
       video.hidden = false;
       root.classList.add('cam-live');
-      await video.play().catch(() => {});
-      state.textContent = '통행증을 화면 중앙에 맞춰 주세요';
+      await video.play();
+      if (id !== camReq) return;
+      checkBtn.disabled = false;
+      state.textContent = '말 하나의 전체 윤곽을 테두리에 맞춰 주세요';
     } catch (e) {
       if (id !== camReq) return;
-      state.textContent = e.name === 'NotAllowedError' ? '카메라 권한이 거부되었습니다 · 시뮬레이션으로 진행 가능' : '카메라 연결 실패 · 시뮬레이션으로 진행 가능';
-    } finally {
+      stopCam();
       camBtn.disabled = false;
+      state.textContent = e.name === 'NotAllowedError' ? '카메라 권한이 거부되었습니다 · 다시 연결해 주세요' : '카메라 연결 실패 · 다시 연결해 주세요';
+    } finally {
+      if (id === camReq) camBtn.disabled = false;
     }
   }
 
@@ -100,6 +106,8 @@ export function createInspection({ sfx }) {
   function prepare(r) {
     restoreTexts();
     req = r;
+    camBtn.disabled = false;
+    $('.device-note').textContent = r.mode === 'camera' ? '인식한 말의 행마법으로 이번 이동을 심사합니다.' : 'NFC 태그 시뮬레이션';
     root.dataset.mode = r.mode;
     root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live');
     paper.classList.remove('fly');
@@ -111,13 +119,13 @@ export function createInspection({ sfx }) {
     lineEl.textContent = '';
     $('#queue-no').textContent = String(r.no).padStart(3, '0');
     $('#paper-no').textContent = 'No. ' + String(r.no).padStart(4, '0');
-    $('#p-rank').textContent = `${RANK_KO[r.rank]} · ${RANK_EN[r.rank]}`;
+    $('#p-rank').textContent = r.mode === 'camera' ? '말 인식 대기' : `${RANK_KO[r.rank]} · ${RANK_EN[r.rank]}`;
     $('#p-mode').textContent = r.mode === 'camera' ? '카메라 이미지 인식' : 'NFC 통행증';
     $('#p-from').textContent = `${coord(r.from)} ${r.fromLabel}`;
     $('#p-to').textContent = `${coord(r.to)} ${r.toLabel}`;
     $('#p-vec').textContent = vec(r.from, r.to);
     drawMap(r.from, r.to);
-    state.textContent = r.mode === 'camera' ? '카메라를 연결하거나 바로 검사를 실행하세요' : '통행증을 장치에 대 주세요';
+    state.textContent = r.mode === 'camera' ? '카메라를 연결해 주세요' : '통행증을 장치에 대 주세요';
     checkBtn.textContent = r.mode === 'camera' ? '인식 실행' : '태그 · 검사 실행';
     checkBtn.disabled = true;
     cancelBtn.disabled = true;
@@ -130,20 +138,40 @@ export function createInspection({ sfx }) {
     paper.classList.add('fly');
     later(() => sfx.paper(), 120);
     later(() => say('다음 분. 통행증을 확인하겠습니다.'), 500);
-    later(() => { checkBtn.disabled = false; cancelBtn.disabled = false; checkBtn.focus(); }, 900);
+    later(() => { checkBtn.disabled = req.mode === 'camera' && !stream; cancelBtn.disabled = false; (checkBtn.disabled ? camBtn : checkBtn).focus(); }, 900);
     return new Promise(res => { resolve = res; });
   }
 
-  function check() {
-    if (busy || !resolve) return;
+  async function check() {
+    if (busy || !resolve || (req.mode === 'camera' && !stream)) return;
     busy = true;
     checkBtn.disabled = true;
     cancelBtn.disabled = true;
     root.classList.add('scanning');
-    say(req.mode === 'camera' ? '화면에 비춰진 통행증을 판독합니다.' : '통행증 신호를 읽고 있습니다.');
+    if (req.mode === 'camera') {
+      cancelBtn.disabled = false;
+      state.textContent = '말 인식 중';
+      const id = camReq;
+      try {
+        const rank = await recognizePiece(video, $('.reticle'));
+        if (id !== camReq) return;
+        req.rank = rank;
+        $('#p-rank').textContent = RANK_KO[rank] + ' · ' + RANK_EN[rank];
+        state.textContent = RANK_KO[rank] + ' 인식';
+        cancelBtn.disabled = true;
+      } catch (error) {
+        if (id !== camReq) return;
+        state.textContent = error.message;
+        busy = false;
+        root.classList.remove('scanning');
+        checkBtn.disabled = false;
+        return;
+      }
+    }
+    say(req.mode === 'camera' ? '인식한 말의 이동 규정을 확인합니다.' : '통행증 신호를 읽고 있습니다.');
     const id = Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0');
     const lines = req.mode === 'camera'
-      ? ['> 영상 프레임 수집 ...', '> 통행증 윤곽 추출 ...', `> 계급 분류: ${RANK_EN[req.rank]} (SIM)`, `> 이동 벡터 ${vec(req.from, req.to)}`, `> 규정 대조: ${RULE_TEXT[req.rank]}`, '> 판정 산출 ...']
+      ? ['> 영상 프레임 수집 ...', '> 기물 윤곽 확인 ...', `> 계급 분류: ${RANK_EN[req.rank]}`, `> 이동 벡터 ${vec(req.from, req.to)}`, `> 규정 대조: ${RULE_TEXT[req.rank]}`, '> 판정 산출 ...']
       : ['> 통행증 신호 감지', `> 태그 ID 0x${id}`, `> 신원 대조: ${RANK_EN[req.rank]}`, `> 이동 벡터 ${vec(req.from, req.to)}`, `> 규정 대조: ${RULE_TEXT[req.rank]}`, '> 판정 산출 ...'];
     log.textContent = '';
     lines.forEach((l, i) => later(() => { log.textContent += l + '\n'; sfx.scan(); }, 260 + i * 330));
@@ -154,6 +182,7 @@ export function createInspection({ sfx }) {
     root.classList.remove('scanning');
     root.classList.add('done', ok ? 'approved' : 'denied');
     stopCam();
+    camBtn.disabled = true;
     verdictEl.textContent = ok ? '승인' : '거절';
     state.textContent = ok ? 'PASSAGE GRANTED' : 'PASSAGE DENIED';
     stamp.className = 'stamp ' + (ok ? 'ok' : 'no');
@@ -172,7 +201,7 @@ export function createInspection({ sfx }) {
   }
 
   function cancel() {
-    if (busy || !resolve || root.classList.contains('approved')) return;
+    if (cancelBtn.disabled || !resolve || root.classList.contains('approved')) return;
     finish(null);
   }
 

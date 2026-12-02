@@ -505,6 +505,11 @@
 .device.term .screen-verdict { background: none !important; }
 .device.term .bd-who { background: transparent; border-color: transparent; }
 
+#inspection.cam-live .reticle { position: absolute; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); height: 68%; width: auto; aspect-ratio: 2 / 3; box-sizing: border-box; padding: 0; animation: none; pointer-events: none; }
+#inspection #cam-btn { z-index: 4; }
+#inspection .screen-verdict { pointer-events: none; }
+#inspection.done #cam-btn { display: none; }
+
 /* ---------- 유배지 사면 심사 (같은 화면, 붉은 경보) ---------- */
 #inspection.exile .nfc-idle, #inspection.exile .reticle, #inspection.exile #cam-btn, #inspection.exile .scan-log, #inspection.exile #check-btn { display: none; }
 #inspection.exile .device-actions { grid-template-columns: 1fr; }
