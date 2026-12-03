@@ -2,7 +2,7 @@
 //   prepare(req) → enter() → (검사 실행) → 승인 / 거절 → Promise 가 true | false | null 로 끝난다.
 // 판정은 boarding-gate.js 의 폰 전용 규칙만 쓰고, 그 상태(idle/checking/granted/denied)가 그대로 아트를 움직인다.
 // 카메라 모드(기본)에서는 비춘 말을 이미지 모델로 인식한 계급으로 심사하고, NFC 모드에서는 고른 통행증 계급을 쓴다.
-import { recognizePiece, preloadRecognizer } from '../../assets/recognition/recognize.js';
+import { scanPiece, preloadRecognizer } from '../../assets/recognition/recognize.js';
 import { createBoarding, W, H } from './boarding.js';
 import { createBoardingGate, GATE } from './boarding-gate.js';
 import { RANK_KO, RANK_EN } from './rules.js';
@@ -91,7 +91,7 @@ export function createBoardingScreen({ sfx }) {
     gate.reset();
     root.dataset.mode = r.mode === 'nfc' ? 'nfc' : 'camera';
     camBtn.disabled = false;
-    root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live');
+    root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live', 'identified');
     banner.className = 'banner';
     verdictEl.textContent = '';
     log.textContent = '';
@@ -122,21 +122,37 @@ export function createBoardingScreen({ sfx }) {
       busy = recog = true;
       checkBtn.disabled = true;
       root.classList.add('scanning');
-      stateEl.textContent = '말 인식 중';
+      stateEl.textContent = '말 인식 중 · 움직이지 마세요';
       const id = camReq;
+      let r;
       try {
-        rank = await recognizePiece(video, $('.reticle'));
+        r = await scanPiece(video, $('.reticle'));
       } catch (error) {
         if (id !== camReq) return;
-        stateEl.textContent = error.message;
+        // 인식이 확실하지 않으면 판정하지 않고 다시 찍게 한다
+        stateEl.textContent = error.retry ? '재검사 · ' + error.message : error.message;
+        if (error.retry) say('잘 보이지 않습니다. 다시 비춰 주십시오.');
         root.classList.remove('scanning');
         busy = recog = false;
         checkBtn.disabled = false;
         return;
       }
       if (id !== camReq) return;
-      busy = recog = false;
+      rank = r.rank;
+      // 판정 전에 인식 결과를 한 번 크게 보여 준다
+      recog = false;
+      cancelBtn.disabled = true;
       root.classList.remove('scanning');
+      root.classList.add('identified');
+      $('.screen-id b').textContent = RANK_KO[rank];
+      $('.screen-id span').textContent = `${RANK_EN[rank]} · 인식 ${Math.round(r.p * 100)}%`;
+      stateEl.textContent = RANK_KO[rank] + ' 인식';
+      sfx.scan();
+      say(`인식 결과, ${RANK_KO[rank]}입니다.`);
+      await new Promise(res => later(res, 1600));
+      if (id !== camReq) return;
+      root.classList.remove('identified');
+      busy = false;
     }
     if (!gate.request({ rank })) return;
     busy = true;
@@ -145,7 +161,7 @@ export function createBoardingScreen({ sfx }) {
     checkBtn.disabled = true;
     cancelBtn.disabled = true;
     root.classList.add('scanning');
-    say(camMode() ? `${RANK_KO[rank]}로 보입니다. 탑승 자격을 확인합니다.` : '관문을 지나가십시오. 계급을 판독합니다.');
+    say(camMode() ? '탑승 자격을 확인합니다.' : '관문을 지나가십시오. 계급을 판독합니다.');
     const id = Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0');
     const lines = camMode()
       ? ['> 영상 프레임 수집 ...', '> 기물 윤곽 확인 ...', `> 계급 분류: ${RANK_EN[rank]}`, '> 위치 확인: 세계의 끝', '> 승인 조건: PAWN ONLY', '> 판정 산출 ...']

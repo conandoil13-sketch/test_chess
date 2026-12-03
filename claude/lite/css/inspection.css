@@ -528,3 +528,11 @@
 #inspection.exile.approved .screen-state { color: #c8ffd8; text-shadow: 0 0 6px rgba(124,242,160,.7); }
 #inspection.exile .paper { background-color: #d6d0c6; filter: saturate(.7); }
 #inspection.exile .paper header b, #inspection.exile .paper dd { color: #5a1418; }
+
+/* 카메라 인식 결과: 판정 전에 한 번 크게 보여 준다 */
+.screen-id { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; z-index: 3; opacity: 0; pointer-events: none; }
+.screen-id b { font-weight: 400; font-size: 48px; line-height: 1; color: #eaffff; text-shadow: 0 0 14px rgba(79,227,255,.9); }
+.screen-id span { font-size: 12px; letter-spacing: .22em; color: #9cf3ff; }
+.identified .screen-id { opacity: 1; background: rgba(4,20,26,.6); animation: idIn .3s steps(3); }
+@keyframes idIn { 0% { transform: scale(1.5); } }
+.identified .scan-log, .identified .reticle { opacity: 0; }

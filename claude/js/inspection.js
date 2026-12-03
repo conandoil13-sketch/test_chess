@@ -1,5 +1,5 @@
 // 이동관리국 통행 심사 장면.
-import { recognizePiece, preloadRecognizer } from '../assets/recognition/recognize.js';
+import { scanPiece, preloadRecognizer } from '../assets/recognition/recognize.js';
 import { canMove, RANK_KO, RANK_EN, RULE_TEXT } from './rules.js';
 import { createOfficer } from './officer.js';
 import { createBooth, createCounter, createSign } from './booth.js';
@@ -108,7 +108,7 @@ export function createInspection({ sfx }) {
     camBtn.disabled = false;
     $('.device-note').textContent = r.mode === 'camera' ? '인식한 말의 행마법으로 이번 이동을 심사합니다.' : 'NFC 태그 시뮬레이션';
     root.dataset.mode = r.mode;
-    root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live');
+    root.classList.remove('scanning', 'approved', 'denied', 'done', 'cam-live', 'identified');
     paper.classList.remove('fly');
     stamp.className = 'stamp';
     stamp.innerHTML = '';
@@ -149,18 +149,31 @@ export function createInspection({ sfx }) {
     root.classList.add('scanning');
     if (req.mode === 'camera') {
       cancelBtn.disabled = false;
-      state.textContent = '말 인식 중';
+      state.textContent = '말 인식 중 · 움직이지 마세요';
       const id = camReq;
       try {
-        const rank = await recognizePiece(video, $('.reticle'));
+        const r = await scanPiece(video, $('.reticle'));
         if (id !== camReq) return;
-        req.rank = rank;
-        $('#p-rank').textContent = RANK_KO[rank] + ' · ' + RANK_EN[rank];
-        state.textContent = RANK_KO[rank] + ' 인식';
+        req.rank = r.rank;
         cancelBtn.disabled = true;
+        $('#p-rank').textContent = RANK_KO[r.rank] + ' · ' + RANK_EN[r.rank];
+        // 판정 전에 인식 결과를 한 번 크게 보여 준다
+        root.classList.remove('scanning');
+        root.classList.add('identified');
+        $('.screen-id b').textContent = RANK_KO[r.rank];
+        $('.screen-id span').textContent = `${RANK_EN[r.rank]} · 인식 ${Math.round(r.p * 100)}%`;
+        state.textContent = RANK_KO[r.rank] + ' 인식';
+        sfx.scan();
+        say(`인식 결과, ${RANK_KO[r.rank]}입니다.`);
+        await new Promise(res => later(res, 1600));
+        if (id !== camReq) return;
+        root.classList.remove('identified');
+        root.classList.add('scanning');
       } catch (error) {
         if (id !== camReq) return;
-        state.textContent = error.message;
+        // 인식이 확실하지 않으면 판정하지 않고 다시 찍게 한다 (거절로 세지 않음)
+        state.textContent = error.retry ? '재검사 · ' + error.message : error.message;
+        if (error.retry) say('잘 보이지 않습니다. 다시 비춰 주십시오.');
         busy = false;
         root.classList.remove('scanning');
         checkBtn.disabled = false;
