@@ -36,6 +36,12 @@
 .bd-who span { font-size: 11px; color: #8b8998; letter-spacing: .1em; }
 .bd-who select { height: 30px; padding: 0 6px; font: inherit; font-size: 15px; color: #f1dca6; background: #0d121a; border: 1px solid #5c5a6b; }
 #boarding .banner { top: 38%; }
+/* 카메라 말 인식: 비춘 말의 계급으로 심사한다. NFC 모드에서만 통행증 계급을 고른다 */
+#boarding[data-mode='nfc'] .reticle, #boarding[data-mode='nfc'] #bd-cam { display: none; }
+#boarding[data-mode='camera'] .nfc-idle, #boarding[data-mode='camera'] .bd-who { display: none; }
+#boarding #bd-cam { z-index: 4; }
+#boarding .screen-verdict { pointer-events: none; }
+#boarding.done #bd-cam { display: none; }
 @media (max-width: 900px) {
   #boarding .device { top: auto; bottom: 12vh; right: 50%; transform: translateX(50%); }
   #boarding .officer-line { min-width: 0; max-width: 92vw; white-space: normal; }

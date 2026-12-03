@@ -64,8 +64,8 @@
         <div class="settings-panel panel">
           <label for="inspection-mode">검사 방식</label>
           <select id="inspection-mode">
-            <option value="nfc">NFC 통행증 (시뮬레이션)</option>
             <option value="camera">카메라 말 인식</option>
+            <option value="nfc">NFC 통행증 (시뮬레이션)</option>
           </select>
           <p>체스 말 하나를 비추면 종류를 인식해 이번 이동을 심사합니다.</p>
         </div>
@@ -229,8 +229,11 @@
           <option value="bishop">비숍 · BISHOP</option><option value="queen">퀸 · QUEEN</option><option value="king">킹 · KING</option>
         </select></label>
       <div class="screen">
+        <video id="bd-video" autoplay muted playsinline hidden></video>
         <div class="nfc-idle"><i></i><i></i><i></i><b>NFC</b></div>
+        <div class="reticle"><i></i><i></i><i></i><i></i></div>
         <div class="beam"></div>
+        <button id="bd-cam" type="button">● 카메라 연결</button>
         <pre class="scan-log" id="bd-log"></pre>
         <div class="screen-verdict" id="bd-verdict"></div>
         <p class="screen-state" id="bd-state"></p>

@@ -382,7 +382,7 @@ async function goBoarding() {
   tiles.label('CB-120', 'PROMOTION TOWER', '승급소 탑승장 연결 중');
   await tiles.cover();
   els.explore.inert = true;
-  board.prepare({ no: ++state.reqNo, rank: state.rank, theme: 'white' });
+  board.prepare({ no: ++state.reqNo, rank: state.rank, theme: 'white', mode: els.modeSelect.value });
   await tiles.uncover();
   const result = await board.enter();
   sfx.door();
@@ -538,7 +538,7 @@ els.rank.addEventListener('change', () => {
   setStep(0);
   if (atWorldEnd()) offerTower();
 });
-els.modeSelect.value = store.get('cbc-mode', 'nfc') === 'camera' ? 'camera' : 'nfc';
+els.modeSelect.value = store.get('cbc-mode', 'camera') === 'nfc' ? 'nfc' : 'camera';   // 기본은 카메라 말 인식
 els.modeSelect.addEventListener('change', () => store.set('cbc-mode', els.modeSelect.value));
 const syncSound = () => { els.soundBtn.textContent = soundOn() ? '♪ ON' : '♪ OFF'; els.soundBtn.setAttribute('aria-pressed', soundOn()); };
 els.soundBtn.addEventListener('click', () => { setSound(!soundOn()); syncSound(); });
